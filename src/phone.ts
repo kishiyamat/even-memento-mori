@@ -6,7 +6,6 @@ import {
 } from './projection';
 import {
   MAX_FINANCE_RATE_PCT,
-  MAX_FINANCE_YEN,
   MAX_PROJECTION_AGE,
   MIN_FINANCE_RATE_PCT,
   type FinanceSettings,
@@ -22,6 +21,7 @@ import {
   isCurrencyCode,
 } from './currency';
 import './phone.css';
+import { formatAmountDraft, parseAmountDraft } from './amount';
 
 type Copy = {
   title: string;
@@ -259,6 +259,14 @@ export function mountPhone(
   };
   let busy = false,
     message = '';
+  let returnChoice: '0' | '2' | '4' | 'custom' | null =
+    options.settings?.finance && !options.settings.financeRequiresReturnReview
+      ? ['0', '2', '4'].includes(
+          String(options.settings.finance.annualReturnPct),
+        )
+        ? (String(options.settings.finance.annualReturnPct) as '0' | '2' | '4')
+        : 'custom'
+      : null;
   const open = new Set<string>(
     options.settings?.finance ? [] : ['finance', 'finance-advanced'],
   );
@@ -286,7 +294,7 @@ export function mountPhone(
       )
       .join(
         '',
-      )}</select></label><p class="mm-note">${escape(c.currencyNote)}</p>${numberField('assets', `${c.assets.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`, draft.assets, '0', String(MAX_FINANCE_YEN))}${numberField('returnPct', c.returnPct, draft.returnPct, String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT))}${numberField('inflation', c.inflation, draft.inflation || '0', String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT))}${signedField('netFlow', `${c.netFlow.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`, draft.netFlow || '0', c.signedHint)}<details class="mm-advanced" data-key="finance-advanced" ${open.has('finance-advanced') ? 'open' : ''}><summary>${language === 'ja' ? '年齢ごとに調整' : 'Add age based adjustments'}</summary><div class="mm-bands">${draft.bands.map((b, i) => bandFields(b, i, c, draft.currency)).join('')}</div><button type="button" class="mm-add">＋ ${c.addBand}</button></details></section><button class="mm-save" type="submit" ${busy ? 'disabled' : ''}>${c.save}</button><p role="status" aria-live="polite" class="mm-message">${escape(message)}</p></form><details class="mm-method"><summary>${c.details}</summary><p>${escape(c.provisionalAge)} ${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力値からの概算です。資産は税引後リターンを入力し、現在価値で試算します。' : 'Time values are estimates from your inputs. Asset estimates use your after-tax return and today’s money.'}</p></details></main>`;
+      )}</select></label><p class="mm-note">${escape(c.currencyNote)}</p>${amountField('assets', `${c.assets.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`, draft.assets)}${returnPicker(returnChoice, draft.returnPct, c.returnPct, language)}${numberField('inflation', c.inflation, draft.inflation || '0', String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT))}${signedAmountField('netFlow', `${c.netFlow.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`, draft.netFlow || '0', c.signedHint)}<details class="mm-advanced" data-key="finance-advanced" ${open.has('finance-advanced') ? 'open' : ''}><summary>${language === 'ja' ? '年齢ごとに調整' : 'Add age based adjustments'}</summary><div class="mm-bands">${draft.bands.map((b, i) => bandFields(b, i, c, draft.currency)).join('')}</div><button type="button" class="mm-add">＋ ${c.addBand}</button></details></section><button class="mm-save" type="submit" ${busy ? 'disabled' : ''}>${c.save}</button><p role="status" aria-live="polite" class="mm-message">${escape(message)}</p></form><details class="mm-method"><summary>${c.details}</summary><p>${escape(c.provisionalAge)} ${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力値からの概算です。資産は税引後リターンを入力し、現在価値で試算します。' : 'Time values are estimates from your inputs. Asset estimates use your after-tax return and today’s money.'}</p></details></main>`;
     if (busy)
       root
         .querySelectorAll<
@@ -302,6 +310,33 @@ export function mountPhone(
       );
     const form = root.querySelector('form')!;
     form.addEventListener('input', () => collect(form));
+    form.addEventListener('focusin', (event) => {
+      const input = event.target as HTMLInputElement;
+      if (!input.matches('[data-amount]')) return;
+      const parsed = parseAmountDraft(input.value);
+      if (parsed !== null) {
+        input.value = parsed;
+        collect(form);
+      }
+    });
+    form.addEventListener('focusout', (event) => {
+      const input = event.target as HTMLInputElement;
+      if (input.matches('[data-amount]')) {
+        input.value = formatAmountDraft(input.value);
+        collect(form);
+      }
+    });
+    root
+      .querySelectorAll<HTMLButtonElement>('[data-return]')
+      .forEach((button) =>
+        button.addEventListener('click', () => {
+          collect(form);
+          returnChoice = button.dataset.return as '0' | '2' | '4' | 'custom';
+          if (returnChoice !== 'custom') draft.returnPct = returnChoice;
+          render();
+          root.querySelector<HTMLInputElement>('[name="returnPct"]')?.focus();
+        }),
+      );
     form.addEventListener('change', (event) => {
       collect(form);
       if (
@@ -376,17 +411,21 @@ export function mountPhone(
   }
   async function submit(form: HTMLFormElement) {
     collect(form);
-    const legacyBands = draft.bands.map((b) => {
-      const netBand = Number(b.annualInflow);
+    const assetValue = parseAmountDraft(draft.assets);
+    const netValue =
+      draft.netFlow.trim() === '' ? '0' : parseAmountDraft(draft.netFlow);
+    const bandValues = draft.bands.map((b) => parseAmountDraft(b.annualInflow));
+    const legacyBands = draft.bands.map((b, i) => {
+      const netBand = Number(bandValues[i]);
       return {
         fromAge: Number(b.fromAge),
         annualInflow: Math.max(netBand, 0),
         annualOutflow: Math.max(-netBand, 0),
       };
     });
-    const net = draft.netFlow.trim() === '' ? 0 : Number(draft.netFlow);
+    const net = Number(netValue);
     const finance: FinanceSettings = {
-      assets: Number(draft.assets),
+      assets: Number(assetValue),
       annualReturnPct: Number(draft.returnPct),
       inflationPct: Number(draft.inflation || 0),
       bands: [
@@ -399,10 +438,11 @@ export function mountPhone(
       ],
     };
     const financeComplete =
-      draft.assets.trim() !== '' &&
+      assetValue !== null &&
       draft.returnPct.trim() !== '' &&
-      Number.isFinite(net) &&
-      Math.abs(net) <= MAX_FINANCE_YEN &&
+      returnChoice !== null &&
+      netValue !== null &&
+      bandValues.every((v) => v !== null) &&
       draft.bands.every((b) => b.fromAge !== '' && b.annualInflow !== '');
     const birthDate =
       draft.age.trim() === ''
@@ -442,7 +482,7 @@ export function mountPhone(
         section === 'finance' && draft.assets.trim() === ''
           ? root.querySelector<HTMLInputElement>('[name="assets"]')
           : section === 'finance' && draft.returnPct.trim() === ''
-            ? root.querySelector<HTMLInputElement>('[name="returnPct"]')
+            ? root.querySelector<HTMLButtonElement>('[data-return]')
             : section === 'profile'
               ? root.querySelector<HTMLInputElement>('[name="age"]')
               : section === 'time'
@@ -521,11 +561,27 @@ function numberField(
 ) {
   return `<label>${escape(label)}<input name="${name}" type="number" inputmode="decimal" min="${min}" ${max ? `max="${max}"` : ''} step="any" value="${escape(value)}"></label>`;
 }
-function signedField(name: string, label: string, value: string, hint: string) {
-  return `<label>${escape(label)}<input name="${name}" type="text" inputmode="text" autocomplete="off" pattern="-?[0-9]+(?:\\.[0-9]+)?" value="${escape(value)}"><small>${escape(hint)}</small></label>`;
+function amountField(name: string, label: string, value: string) {
+  return `<label>${escape(label)}<input data-amount name="${name}" type="text" inputmode="numeric" autocomplete="off" value="${escape(formatAmountDraft(value))}"></label>`;
+}
+function signedAmountField(
+  name: string,
+  label: string,
+  value: string,
+  hint: string,
+) {
+  return `<label>${escape(label)}<input data-amount name="${name}" type="text" inputmode="text" autocomplete="off" value="${escape(formatAmountDraft(value))}"><small>${escape(hint)}</small></label>`;
+}
+function returnPicker(
+  choice: '0' | '2' | '4' | 'custom' | null,
+  value: string,
+  label: string,
+  language: Language,
+) {
+  return `<fieldset class="mm-return"><legend>${escape(label)}</legend><div class="mm-return-options" role="group" aria-label="${escape(label)}">${(['0', '2', '4', 'custom'] as const).map((v) => `<button type="button" data-return="${v}" aria-pressed="${choice === v}" class="${choice === v ? 'selected' : ''}">${v === 'custom' ? (language === 'ja' ? '手入力' : 'Custom') : `${v}%`}</button>`).join('')}</div>${choice === 'custom' ? numberField('returnPct', language === 'ja' ? '税引後リターン（%）' : 'After-tax return (%)', value, String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT)) : `<input type="hidden" name="returnPct" value="${choice ?? ''}">`}</fieldset>`;
 }
 function bandFields(b: DraftBand, i: number, c: Copy, currency: string) {
-  return `<fieldset class="mm-band"><legend>${escape(c.fromAge)} ${i + 1}</legend>${numberField(`fromAge-${i}`, c.fromAge, b.fromAge, '0', String(MAX_PROJECTION_AGE))}${signedField(`net-${i}`, `${c.netFlow.replace(/\s*\([^)]*\)/, '')} (${escape(currency)})`, b.annualInflow, c.signedHint)}<button type="button" data-remove="${i}" aria-label="${c.remove}">${c.remove}</button></fieldset>`;
+  return `<fieldset class="mm-band"><legend>${escape(c.fromAge)} ${i + 1}</legend>${numberField(`fromAge-${i}`, c.fromAge, b.fromAge, '0', String(MAX_PROJECTION_AGE))}${signedAmountField(`net-${i}`, `${c.netFlow.replace(/\s*\([^)]*\)/, '')} (${escape(currency)})`, b.annualInflow, c.signedHint)}<button type="button" data-remove="${i}" aria-label="${c.remove}">${c.remove}</button></fieldset>`;
 }
 function financeResult(
   finance: NonNullable<ReturnType<typeof calculateProjection>['finance']>,
