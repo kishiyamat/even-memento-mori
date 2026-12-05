@@ -27,6 +27,32 @@ const sample: Settings = {
 };
 
 describe('settings persistence', () => {
+  it('requires a work end age only when labor income is positive', () => {
+    const finance = { ...sample.finance!, annualLaborIncome: 1_000 };
+    expect(
+      validateSettings({ ...sample, finance, workEndAge: null }, '2026-12-05'),
+    ).toBeNull();
+    expect(
+      validateSettings({ ...sample, finance, workEndAge: 65 }, '2026-12-05')
+        ?.finance,
+    ).toEqual(finance);
+    expect(
+      validateSettings(
+        {
+          ...sample,
+          finance: { ...finance, annualLaborIncome: 0 },
+          workEndAge: null,
+        },
+        '2026-12-05',
+      ),
+    ).not.toBeNull();
+    expect(
+      validateSettings(
+        { ...sample, finance: sample.finance, workEndAge: null },
+        '2026-12-05',
+      ),
+    ).not.toBeNull();
+  });
   it('saves and restores one versioned value', async () => {
     let stored = '';
     const storage = {

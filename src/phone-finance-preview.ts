@@ -7,18 +7,26 @@ import './phone-finance-preview.css';
 const words = {
   en: {
     title: 'Finance preview',
-    currentNet: 'Annual net now',
-    changeNet: 'Annual net after',
+    currentNet: 'Other annual net now',
+    changeNet: 'Other annual net after',
+    labor: 'Labor income',
+    investment: 'Investment gain / loss',
+    otherFlow: 'Other net cash flow',
+    laborUntil: 'Labor income through',
+    laborProjection: 'Labor income during projection',
+    configuredLabor: 'Configured annual salary',
     assets: 'Projected assets',
     startingAssets: 'Starting assets',
     today: 'today’s money',
     perYear: '/ year',
-    age: 'Age',
+    age: 'Age at period end',
     balance: 'Assets',
     annualNet: 'Annual net',
     assetChange: 'Asset change',
     table: 'Yearly estimate',
-    flows: 'Net contributions; asset change also includes investment growth.',
+    scrollHint: 'Swipe sideways to see more columns.',
+    flows:
+      'Investment gain/loss is after tax and adjusted for inflation. One-time events are reflected in the asset balance.',
     shortfall: 'Below zero',
     waiting: 'Complete valid finance inputs to preview.',
     review: 'Review the return assumption to see the asset path.',
@@ -26,18 +34,26 @@ const words = {
   },
   ja: {
     title: '資産プレビュー',
-    currentNet: '現在の年間収支',
-    changeNet: '変更後の年間収支',
+    currentNet: '現在のその他の年間収支',
+    changeNet: '変更後のその他の年間収支',
+    labor: '労働収入',
+    investment: '運用損益',
+    otherFlow: 'その他の純キャッシュフロー',
+    laborUntil: '労働収入の終了',
+    laborProjection: '試算期間中の労働収入',
+    configuredLabor: '設定した年間給与',
     assets: '将来の資産',
     startingAssets: '現在の資産',
     today: '現在価値',
     perYear: '/ 年',
-    age: '年齢',
+    age: '期末年齢',
     balance: '資産残高',
     annualNet: '年間収支',
     assetChange: '資産の増減',
     table: '年ごとの試算',
-    flows: '年間収支は入出金の差。資産の増減には運用分も含みます。',
+    scrollHint: '左右にスワイプすると他の列を確認できます。',
+    flows:
+      '運用損益は税引後・インフレ調整後。一時的な入出金は資産残高に反映します。',
     shortfall: '資産がマイナス',
     waiting: '有効な金融入力をそろえると試算を表示します。',
     review: 'リターン設定を確認すると資産推移を表示できます。',
@@ -119,17 +135,35 @@ export function financePreviewMarkup(
   if (!finance)
     return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.title)}</h3><p class="mm-finance-preview__empty">${esc(t.waiting)}</p></section>`;
 
-  const points = p?.finance?.points ?? [];
+  const projectedFinance = p?.finance ?? null;
+  const periods = projectedFinance?.periods ?? [];
+  const points = projectedFinance?.points ?? [];
   const alternative = p?.financeWithInheritance?.points;
   const currentAge = p?.currentAge ?? finance.bands[0]?.fromAge ?? 0;
   const nextBand = [...finance.bands]
     .filter((b) => b.fromAge > currentAge)
     .sort((a, b) => a.fromAge - b.fromAge)[0];
   const currentNet = annualNet(finance, currentAge);
-  const projectedFinance = p?.finance ?? null;
   const assetValue = projectedFinance?.endBalance ?? finance.assets;
   const assetLabel = projectedFinance ? t.assets : t.startingAssets;
-  const summary = `<div class="mm-finance-preview__summary"><div><span>${esc(t.currentNet)}</span><strong>${esc(amount(currentNet, language, currency))}</strong><small>${esc(currency)} ${esc(t.perYear)}</small></div>${nextBand ? `<div><span>${esc(t.changeNet)} · ${esc(ageLabel(nextBand.fromAge, language))}</span><strong>${esc(amount(annualNet(finance, nextBand.fromAge), language, currency))}</strong><small>${esc(currency)} ${esc(t.perYear)}</small></div>` : ''}<div><span>${esc(assetLabel)}</span><strong>${esc(compactCurrency(assetValue, language))}</strong><small>${esc(currency)} · ${esc(t.today)}</small></div></div>`;
+  const lastActiveLaborPeriod = [...periods]
+    .reverse()
+    .find((period) => period.laborIncome > 0);
+  const lastPeriod = periods.at(-1);
+  const hasLaborCutoff =
+    lastActiveLaborPeriod !== undefined &&
+    lastPeriod !== undefined &&
+    lastActiveLaborPeriod.endAge < lastPeriod.endAge;
+  const laborScope = hasLaborCutoff
+    ? `${t.laborUntil} · ${ageLabel(lastActiveLaborPeriod.endAge, language)}`
+    : lastActiveLaborPeriod
+      ? t.laborProjection
+      : t.configuredLabor;
+  const laborSummary =
+    finance.annualLaborIncome !== undefined
+      ? `<div><span>${esc(laborScope)}</span><strong>${esc(amount(finance.annualLaborIncome, language, currency))}</strong><small>${esc(currency)} ${esc(t.perYear)}</small></div>`
+      : '';
+  const summary = `<div class="mm-finance-preview__summary">${laborSummary}<div><span>${esc(t.currentNet)}</span><strong>${esc(amount(currentNet, language, currency))}</strong><small>${esc(currency)} ${esc(t.perYear)}</small></div>${nextBand ? `<div><span>${esc(t.changeNet)} · ${esc(ageLabel(nextBand.fromAge, language))}</span><strong>${esc(amount(annualNet(finance, nextBand.fromAge), language, currency))}</strong><small>${esc(currency)} ${esc(t.perYear)}</small></div>` : ''}<div><span>${esc(assetLabel)}</span><strong>${esc(compactCurrency(assetValue, language))}</strong><small>${esc(currency)} · ${esc(t.today)}</small></div></div>`;
   if (!points.length) {
     const note = p ? t.review : t.noPath;
     return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.title)}</h3>${summary}<p class="mm-finance-preview__empty">${esc(note)}</p></section>`;
@@ -139,10 +173,8 @@ export function financePreviewMarkup(
     .slice(1)
     .map((point, index) => {
       const prior = points[index];
-      const midAge = (prior.age + point.age) / 2;
-      const net = annualNet(finance, midAge) * (point.age - prior.age);
-      const change = point.balance - prior.balance;
-      return `<tr><th scope="row">${esc(ageLabel(point.age, language))}</th><td>${esc(amount(net, language, currency))}</td><td>${esc(amount(change, language, currency))}</td><td>${esc(amount(point.balance, language, currency))}</td></tr>`;
+      const period = periods[index];
+      return `<tr><th scope="row">${esc(ageLabel(point.age, language))}</th><td>${esc(amount(period.laborIncome, language, currency))}</td><td>${esc(amount(period.investmentGain, language, currency))}</td><td>${esc(amount(period.otherNetFlow, language, currency))}</td><td>${esc(amount(point.balance - prior.balance, language, currency))}</td><td>${esc(amount(point.balance, language, currency))}</td></tr>`;
     })
     .join('');
   const firstShortfallAge = projectedFinance?.firstShortfallAge ?? null;
@@ -150,5 +182,5 @@ export function financePreviewMarkup(
     firstShortfallAge !== null
       ? `<p class="mm-finance-preview__shortfall">${esc(t.shortfall)} · ${esc(ageLabel(firstShortfallAge, language))}</p>`
       : '';
-  return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.title)}</h3><p class="mm-finance-preview__today">${esc(t.today)}</p>${summary}<figure>${chart(points, language, currency, alternative)}<figcaption>${esc(t.assets)} · ${esc(t.today)}${alternative ? ` <span class="mm-finance-preview__key">${language === 'ja' ? '基準 / 相続あり' : 'Baseline / with inheritance'}</span>` : ''}</figcaption></figure><p class="mm-finance-preview__flow-note">${esc(t.flows)}</p>${shortfall}<details><summary>${esc(t.table)}</summary><div class="mm-finance-preview__table-wrap"><table><thead><tr><th>${esc(t.age)}</th><th>${esc(t.annualNet)}</th><th>${esc(t.assetChange)}</th><th>${esc(t.balance)}</th></tr></thead><tbody>${rows}</tbody></table></div></details></section>`;
+  return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.title)}</h3><p class="mm-finance-preview__today">${esc(t.today)}</p>${summary}<figure>${chart(points, language, currency, alternative)}<figcaption>${esc(t.assets)} · ${esc(t.today)}${alternative ? ` <span class="mm-finance-preview__key">${language === 'ja' ? '基準 / 相続あり' : 'Baseline / with inheritance'}</span>` : ''}</figcaption></figure><p class="mm-finance-preview__flow-note">${esc(t.flows)}</p>${shortfall}<details><summary>${esc(t.table)}</summary><p class="mm-finance-preview__scroll-hint">${esc(t.scrollHint)}</p><div class="mm-finance-preview__table-wrap"><table><thead><tr><th>${esc(t.age)}</th><th>${esc(t.labor)}</th><th>${esc(t.investment)}</th><th>${esc(t.otherFlow)}</th><th>${esc(t.assetChange)}</th><th>${esc(t.balance)}</th></tr></thead><tbody>${rows}</tbody></table></div></details></section>`;
 }

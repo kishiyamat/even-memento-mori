@@ -12,6 +12,10 @@ Memento Mori helps you reflect on time with loved ones, work, and money. Add eac
 
 Enter your current annual cash flow and, if needed, the age at which it changes and the new amount. The preview shows estimated cash flow and balances before you save. Blank inflation and cash flow inputs are treated as zero.
 
+税引後の年間労働収入を入力すると、設定した退職年齢まで計上します。資産の運用損益は、税引後リターンとインフレ率から現在価値で別に計算します。従来の年間収支はそのまま引き継ぐため、労働収入を新たに入力する場合は、その分をその他の年間収支から除いてください。
+
+Enter annual after-tax work income to include it until your chosen retirement age. The asset forecast shows investment gains and losses separately in today’s money. If you previously included wages in net cash flow, remove them from other cash flow when entering work income.
+
 大切な人への支出は、支出先、支払うときの自分の年齢、負担する金額を指定して追加できます。相続の手取り見込みは別に設定し、スマートフォンで相続を含む場合と含まない場合の資産推移を比較できます。
 
 For each expense you plan for someone important, choose a recipient category, your age when you’ll pay, and how much you’ll pay. Enter an estimated net inheritance separately to compare both balance paths with the same expenses.

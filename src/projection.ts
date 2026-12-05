@@ -149,7 +149,9 @@ export function calculateProjection(
     ? null
     : settings.finance;
   const finance = financeSettings
-    ? projectFinance(financeSettings, financeAge, horizonAge)
+    ? projectFinance(financeSettings, financeAge, horizonAge, {
+        workEndAge: settings.workEndAge,
+      })
     : null;
   const financeWithInheritance =
     financeSettings?.inheritance &&
@@ -160,6 +162,7 @@ export function calculateProjection(
     )
       ? projectFinance(financeSettings, financeAge, horizonAge, {
           includeInheritance: true,
+          workEndAge: settings.workEndAge,
         })
       : null;
   const lovedOnes = (settings.lovedOnes ?? []).map((person) => {

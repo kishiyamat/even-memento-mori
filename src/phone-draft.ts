@@ -31,6 +31,7 @@ export type Draft = {
   peopleFrequency: string;
   workHours: string;
   workEndAge: string;
+  annualLaborIncome: string;
   assets: string;
   returnPct: string;
   inflation: string;
@@ -66,7 +67,13 @@ export type ParsedDraft = {
   lovedOnes: LovedOne[];
   inheritance: { age: number; amount: number } | null | undefined;
   financeIssue:
-    'assets' | 'returnPct' | 'inflation' | 'netFlow' | 'bands' | null;
+    | 'assets'
+    | 'returnPct'
+    | 'inflation'
+    | 'netFlow'
+    | 'laborIncome'
+    | 'bands'
+    | null;
 };
 export function lovedOneDraft(
   person: LovedOne,
@@ -229,6 +236,10 @@ export function parseDraft(
   const assetValue = parseAmountDraft(draft.assets);
   const netValue =
     draft.netFlow.trim() === '' ? '0' : parseAmountDraft(draft.netFlow);
+  const laborValue =
+    draft.annualLaborIncome.trim() === ''
+      ? null
+      : parseAmountDraft(draft.annualLaborIncome);
   const inflationValue =
     draft.inflation.trim() === '' ? 0 : Number(draft.inflation);
   const editableBands = draft.bands.flatMap((band) => {
@@ -294,10 +305,21 @@ export function parseDraft(
     netValue,
     editableBands,
   );
+  const laborNumber = laborValue === null ? null : Number(laborValue);
+  const laborInvalid =
+    draft.annualLaborIncome.trim() !== '' &&
+    (laborValue === null ||
+      !Number.isSafeInteger(laborNumber) ||
+      laborNumber! < 0 ||
+      laborNumber! > MAX_FINANCE_YEN);
+  const finalFinanceIssue = laborInvalid ? 'laborIncome' : financeIssue;
   const finance: FinanceSettings = {
     assets: Number(assetValue),
     annualReturnPct: returnValue,
     inflationPct: inflationValue,
+    ...(laborNumber !== null && !laborInvalid
+      ? { annualLaborIncome: laborNumber }
+      : {}),
     bands: [
       {
         fromAge: 0,
@@ -317,7 +339,7 @@ export function parseDraft(
     ...(inheritance ? { inheritance } : {}),
   };
   const financeComplete =
-    financeIssue === null &&
+    finalFinanceIssue === null &&
     spending.every((row) => row !== null) &&
     inheritance !== null;
 
@@ -329,7 +351,7 @@ export function parseDraft(
     invalidSpendingRow,
     lovedOnes,
     inheritance,
-    financeIssue,
+    financeIssue: finalFinanceIssue,
   };
 }
 export function validTimeDraft(draft: Draft): boolean {

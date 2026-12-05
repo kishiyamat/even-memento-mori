@@ -42,6 +42,7 @@ export type FinanceSettings = {
   annualReturnPct: number;
   inflationPct: number;
   bands: FinanceBand[];
+  annualLaborIncome?: number;
   spending?: PlannedSpending[];
   parentSpending?: FinanceEvent;
   inheritance?: FinanceEvent;
@@ -49,6 +50,13 @@ export type FinanceSettings = {
 
 export type FinanceProjection = {
   points: { age: number; balance: number }[];
+  periods: {
+    startAge: number;
+    endAge: number;
+    laborIncome: number;
+    investmentGain: number;
+    otherNetFlow: number;
+  }[];
   endBalance: number;
   firstShortfallAge: number | null;
 };
@@ -93,6 +101,8 @@ export function isFinanceSettings(input: unknown): input is FinanceSettings {
     !isYen(candidate.assets) ||
     !isRate(candidate.annualReturnPct) ||
     !isRate(candidate.inflationPct) ||
+    (candidate.annualLaborIncome !== undefined &&
+      !isYen(candidate.annualLaborIncome)) ||
     !Array.isArray(candidate.bands) ||
     candidate.bands.length === 0
   )
@@ -160,7 +170,7 @@ export function projectFinance(
   settings: FinanceSettings,
   currentAge: number,
   horizonAge: number,
-  options: { includeInheritance?: boolean } = {},
+  options: { includeInheritance?: boolean; workEndAge?: number | null } = {},
 ): FinanceProjection {
   if (!isFinanceSettings(settings))
     throw new RangeError('Invalid finance settings');
@@ -177,9 +187,10 @@ export function projectFinance(
 
   let balance = settings.assets;
   const points: FinanceProjection['points'] = [{ age: currentAge, balance }];
+  const periods: FinanceProjection['periods'] = [];
   let firstShortfallAge: number | null = balance < 0 ? currentAge : null;
   if (currentAge >= horizonAge) {
-    return { points, endBalance: balance, firstShortfallAge };
+    return { points, periods, endBalance: balance, firstShortfallAge };
   }
   const spending = getPlannedSpending(settings);
   const inheritance = options.includeInheritance
@@ -226,7 +237,9 @@ export function projectFinance(
   const boundaries = [...boundaryAges].sort((left, right) => left - right);
   for (const intervalEnd of boundaries) {
     const duration = intervalEnd - intervalStart;
+    const openingBalance = balance;
     if (balance > 0) balance *= realGrowthFactor ** duration;
+    const investmentGain = balance - openingBalance;
 
     while (
       bandIndex < bands.length &&
@@ -235,18 +248,32 @@ export function projectFinance(
       activeBand = bands[bandIndex];
       bandIndex += 1;
     }
-    if (activeBand) {
-      balance +=
-        (activeBand.annualInflow - activeBand.annualOutflow) * duration;
-    }
+    const otherNetFlow = activeBand
+      ? (activeBand.annualInflow - activeBand.annualOutflow) * duration
+      : 0;
+    balance += otherNetFlow;
+    const cutoff = options.workEndAge ?? 0;
+    const laborDuration =
+      settings.annualLaborIncome && intervalStart < cutoff
+        ? Math.max(0, Math.min(intervalEnd, cutoff) - intervalStart)
+        : 0;
+    const laborIncome = (settings.annualLaborIncome ?? 0) * laborDuration;
+    balance += laborIncome;
     if (!Number.isFinite(balance))
       throw new RangeError('Projection exceeds numeric limits');
     if (firstShortfallAge === null && balance < 0)
       firstShortfallAge = intervalEnd;
+    periods.push({
+      startAge: intervalStart,
+      endAge: intervalEnd,
+      laborIncome,
+      investmentGain,
+      otherNetFlow,
+    });
     applyEvents(intervalEnd);
     points.push({ age: intervalEnd, balance });
     intervalStart = intervalEnd;
   }
 
-  return { points, endBalance: balance, firstShortfallAge };
+  return { points, periods, endBalance: balance, firstShortfallAge };
 }

@@ -35,6 +35,9 @@ describe('isFinanceSettings', () => {
     { assets: -1 },
     { assets: MAX_FINANCE_YEN + 1 },
     { assets: 1.5 },
+    { annualLaborIncome: -1 },
+    { annualLaborIncome: MAX_FINANCE_YEN + 1 },
+    { annualLaborIncome: 1.5 },
     { annualReturnPct: -99.01 },
     { annualReturnPct: 100.01 },
     { inflationPct: -99.01 },
@@ -68,6 +71,48 @@ describe('isFinanceSettings', () => {
 });
 
 describe('projectFinance', () => {
+  it('reports labor, band flows, and investment gain separately by period', () => {
+    const result = projectFinance(
+      settings({
+        assets: 1_000,
+        annualReturnPct: -10,
+        annualLaborIncome: 12_000,
+        bands: [{ fromAge: 0, annualInflow: 2_000, annualOutflow: 500 }],
+      }),
+      64.5,
+      66,
+      { workEndAge: 65 },
+    );
+    expect(result.periods[0]).toMatchObject({
+      startAge: 64.5,
+      endAge: 65,
+      laborIncome: 6_000,
+      otherNetFlow: 750,
+    });
+    expect(result.periods[0].investmentGain).toBeCloseTo(
+      1_000 * 0.9 ** 0.5 - 1_000,
+    );
+    expect(result.periods[1]).toMatchObject({
+      startAge: 65,
+      endAge: 66,
+      laborIncome: 0,
+      otherNetFlow: 1_500,
+    });
+    expect(result.points).toHaveLength(result.periods.length + 1);
+  });
+
+  it('does not project labor when cutoff is absent and handles short horizons', () => {
+    expect(
+      projectFinance(settings({ annualLaborIncome: 100 }), 40, 40.5).periods[0]
+        .laborIncome,
+    ).toBe(0);
+    expect(
+      projectFinance(settings({ annualLaborIncome: 100 }), 65, 70, {
+        workEndAge: 65,
+      }).periods.every((period) => period.laborIncome === 0),
+    ).toBe(true);
+  });
+
   it('supports each recipient and sums same-age spending without duplication', () => {
     const spending: FinanceSettings['spending'] = [
       { age: 41, amount: 10, recipient: 'parent' },
@@ -200,12 +245,14 @@ describe('projectFinance', () => {
   it('returns the current balance as the only point when already at the horizon', () => {
     expect(projectFinance(settings(), 84.13, 84.13)).toEqual({
       points: [{ age: 84.13, balance: 100_000 }],
+      periods: [],
       endBalance: 100_000,
       firstShortfallAge: null,
     });
     expect(projectFinance(settings(), 85, 84.13).points).toHaveLength(1);
     expect(projectFinance(settings(), 130, 84.13)).toEqual({
       points: [{ age: 130, balance: 100_000 }],
+      periods: [],
       endBalance: 100_000,
       firstShortfallAge: null,
     });
@@ -269,6 +316,7 @@ describe('projectFinance', () => {
       projectFinance(input, 84.2, 84.13, { includeInheritance: true }),
     ).toEqual({
       points: [{ age: 84.2, balance: 100 }],
+      periods: [],
       endBalance: 100,
       firstShortfallAge: null,
     });

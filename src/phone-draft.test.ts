@@ -6,6 +6,7 @@ const draft = (): Draft => ({
   peopleFrequency: '',
   workHours: '',
   workEndAge: '',
+  annualLaborIncome: '',
   assets: '1000000',
   returnPct: '4',
   inflation: '',
@@ -19,6 +20,16 @@ const draft = (): Draft => ({
 });
 
 describe('finance draft parsing', () => {
+  it('round trips after-tax labor income while leaving the optional work age unset', () => {
+    const value = draft();
+    value.annualLaborIncome = '1,000,000';
+    const parsed = parseDraft(value, '4', '2026-01-01');
+    expect(parsed.finance.annualLaborIncome).toBe(1_000_000);
+    expect(parsed.financeIssue).toBeNull();
+    expect(parsed.financeComplete).toBe(true);
+    expect(value.workEndAge).toBe('');
+  });
+
   it('uses zero placeholders for blank inflation and net flow', () => {
     const parsed = parseDraft(draft(), '4', '2026-01-01');
     expect(parsed.finance.inflationPct).toBe(0);

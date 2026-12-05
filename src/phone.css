@@ -230,6 +230,12 @@ body {
   color: var(--muted);
   font-size: 0.8rem;
 }
+.mm-phone .mm-labor-note {
+  margin-top: -0.45rem;
+  margin-bottom: 0.65rem;
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
 .mm-phone a {
   color: #4d5933;
 }

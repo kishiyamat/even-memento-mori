@@ -87,6 +87,10 @@ export function validateSettings(
         workEndAge < 0 ||
         workEndAge > 120)) ||
     (finance !== null && !isFinanceSettings(finance)) ||
+    (finance !== null &&
+      isFinanceSettings(finance) &&
+      (finance.annualLaborIncome ?? 0) > 0 &&
+      workEndAge === null) ||
     (lovedOnes !== undefined &&
       (!Array.isArray(lovedOnes) ||
         !lovedOnes.every((person) => isLovedOne(person, today)))) ||
