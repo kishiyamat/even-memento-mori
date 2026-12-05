@@ -1,0 +1,92 @@
+.memento-phone {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 1rem;
+  color: #17211d;
+  font:
+    1rem/1.5 system-ui,
+    sans-serif;
+}
+
+.memento-phone header,
+.memento-phone header label,
+.memento-phone .memento-season {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.memento-phone form > label,
+.memento-phone fieldset {
+  display: block;
+  margin: 1rem 0;
+}
+
+.memento-phone input,
+.memento-phone select,
+.memento-phone button {
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  padding: 0.5rem;
+  border: 1px solid #8a9890;
+  border-radius: 0.4rem;
+  font: inherit;
+}
+
+.memento-phone form > label input {
+  display: block;
+  width: 100%;
+}
+
+.memento-phone fieldset {
+  border: 1px solid #c4cec8;
+  border-radius: 0.5rem;
+}
+
+.memento-phone .memento-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.25rem 0.75rem 0.25rem 0;
+}
+
+.memento-phone .memento-check input {
+  min-height: auto;
+}
+
+.memento-phone .memento-season label {
+  display: flex;
+  flex-direction: column;
+}
+
+.memento-phone .memento-definitions {
+  color: #45534b;
+  font-size: 0.9rem;
+}
+
+.memento-phone button {
+  width: 100%;
+  border: 0;
+  background: #234d3b;
+  color: white;
+  font-weight: 650;
+}
+
+.memento-phone [role='status'] {
+  min-height: 1.5em;
+}
+
+.memento-results dl > div {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid #dce3de;
+  padding: 0.55rem 0;
+}
+
+.memento-results dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

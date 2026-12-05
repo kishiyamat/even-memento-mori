@@ -1,0 +1,265 @@
+import {
+  calculateMetrics,
+  DEFAULT_SPRING,
+  DEFAULT_SUMMER,
+  isBirthDate,
+  isLifespan,
+  isMonthDay,
+  type Metrics,
+  type MonthDay,
+} from './calendar';
+import {
+  METRIC_KEYS,
+  type Language,
+  type MetricKey,
+  type Settings,
+} from './settings';
+import './phone.css';
+
+const labels: Record<Language, Record<string, string>> = {
+  en: {
+    title: 'Memento Mori',
+    birth: 'Date of birth',
+    lifespan: 'Assumed lifespan (years)',
+    language: 'Language',
+    items: 'Show on Even G2',
+    spring: 'Spring begins',
+    summer: 'Summer begins',
+    month: 'Month',
+    day: 'Day',
+    save: 'Save settings',
+    premise:
+      'Your lifespan is an assumption for reflection, not a prediction of your date of death.',
+    definitions:
+      'Counts include today and exclude the assumed end date. Weekends count Saturdays. Spring and summer count once each year on the dates you choose. Christmas is December 25, birthdays use your birth month and day, and New Year is January 1. For seasons and birthdays, February 29 counts on February 28 in non-leap years.',
+    invalid:
+      'Check the date, lifespan, and season dates. Select at least one item.',
+    failed:
+      'Settings could not be saved. Your last saved settings are still in use. Please try again.',
+    result: 'Current remaining time',
+    saved: 'Settings saved.',
+  },
+  ja: {
+    title: 'メメント・モリ',
+    birth: '生年月日',
+    lifespan: '想定寿命（年）',
+    language: '表示言語',
+    items: 'Even G2に表示する項目',
+    spring: '春の基準日',
+    summer: '夏の基準日',
+    month: '月',
+    day: '日',
+    save: '設定を保存',
+    premise:
+      '想定寿命は人生を考えるための仮定であり、個人の死亡日を予測するものではありません。',
+    definitions:
+      '回数は今日を含み、想定終了日を含みません。週末は土曜日を数えます。春と夏は選択した日を年1回数えます。クリスマスは12月25日、誕生日は生年月日の月日、年末年始は1月1日です。春・夏の基準日や誕生日が2月29日の場合、平年は2月28日に数えます。',
+    invalid:
+      '日付・想定寿命・季節の日付を確認し、項目を1つ以上選択してください。',
+    failed:
+      '設定を保存できませんでした。最後に保存した設定を使用中です。もう一度お試しください。',
+    result: '現在の残り時間',
+    saved: '設定を保存しました。',
+  },
+};
+
+const metricLabels: Record<Language, Record<MetricKey, string>> = {
+  en: {
+    days: 'Days',
+    years: 'Years',
+    months: 'Months',
+    weeks: 'Weeks',
+    elapsedPercent: 'Life elapsed (%)',
+    weekends: 'Weekends',
+    springs: 'Springs',
+    summers: 'Summers',
+    christmases: 'Christmases',
+    birthdays: 'Birthdays',
+    newYears: 'New Years',
+  },
+  ja: {
+    days: '日',
+    years: '年',
+    months: 'か月',
+    weeks: '週',
+    elapsedPercent: '人生の経過率（%）',
+    weekends: '週末',
+    springs: '春',
+    summers: '夏',
+    christmases: 'クリスマス',
+    birthdays: '誕生日',
+    newYears: '年末年始',
+  },
+};
+
+type Draft = {
+  birthDate: string;
+  lifespan: string;
+  items: MetricKey[];
+  spring: MonthDay;
+  summer: MonthDay;
+};
+
+export function mountPhone(
+  root: HTMLElement,
+  options: {
+    settings: Settings | null;
+    language: Language;
+    save: (settings: Settings) => Promise<void>;
+    today: () => string;
+  },
+): void {
+  let language = options.settings?.language ?? options.language;
+  const draft: Draft = options.settings
+    ? {
+        birthDate: options.settings.birthDate,
+        lifespan: String(options.settings.lifespan),
+        items: [...options.settings.items],
+        spring: { ...options.settings.spring },
+        summer: { ...options.settings.summer },
+      }
+    : {
+        birthDate: '',
+        lifespan: '',
+        items: [...METRIC_KEYS],
+        spring: { ...DEFAULT_SPRING },
+        summer: { ...DEFAULT_SUMMER },
+      };
+  let saved = options.settings;
+  let message = '';
+  let busy = false;
+  let results: HTMLElement;
+
+  function refreshResults(): void {
+    const content = saved
+      ? renderResults(saved, language, options.today())
+      : '';
+    if (results.innerHTML !== content) results.innerHTML = content;
+  }
+
+  function render(): void {
+    const text = labels[language];
+    document.documentElement.lang = language;
+    root.innerHTML = `<main class="memento-phone"><header><h1>${text.title}</h1><label>${text.language}<select name="language" ${busy ? 'disabled' : ''}><option value="en" ${language === 'en' ? 'selected' : ''}>English</option><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option></select></label></header>
+      <form novalidate><label>${text.birth}<input name="birthDate" type="date" value="${escapeHtml(draft.birthDate)}" required ${busy ? 'disabled' : ''}></label>
+      <label>${text.lifespan}<input name="lifespan" type="number" min="1" step="1" value="${escapeHtml(draft.lifespan)}" required ${busy ? 'disabled' : ''}></label>
+      <fieldset ${busy ? 'disabled' : ''}><legend>${text.items}</legend>${METRIC_KEYS.map((key) => `<label class="memento-check"><input type="checkbox" name="items" value="${key}" ${draft.items.includes(key) ? 'checked' : ''}>${metricLabels[language][key]}</label>`).join('')}</fieldset>
+      ${seasonControl('spring', text.spring, draft.spring, language, busy)}${seasonControl('summer', text.summer, draft.summer, language, busy)}
+      <p>${text.premise}</p><p class="memento-definitions">${text.definitions}</p><button type="submit" ${busy ? 'disabled' : ''}>${text.save}</button><p role="status" aria-live="polite">${message}</p></form>
+      <section class="memento-results" aria-live="polite"></section></main>`;
+    results = root.querySelector<HTMLElement>('.memento-results')!;
+    refreshResults();
+    const form = root.querySelector('form')!;
+    root
+      .querySelector<HTMLSelectElement>('[name="language"]')!
+      .addEventListener('change', (event) => {
+        const focusedName = (document.activeElement as HTMLSelectElement | null)
+          ?.name;
+        collect(form);
+        language = (event.currentTarget as HTMLSelectElement).value as Language;
+        render();
+        if (focusedName)
+          root.querySelector<HTMLElement>(`[name="${focusedName}"]`)?.focus();
+      });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      void submit(form);
+    });
+  }
+
+  function collect(form: HTMLFormElement): void {
+    const data = new FormData(form);
+    draft.birthDate = String(data.get('birthDate') ?? '');
+    draft.lifespan = String(data.get('lifespan') ?? '');
+    draft.items = data.getAll('items').map(String) as MetricKey[];
+    draft.spring = {
+      month: Number(data.get('springMonth')),
+      day: Number(data.get('springDay')),
+    };
+    draft.summer = {
+      month: Number(data.get('summerMonth')),
+      day: Number(data.get('summerDay')),
+    };
+  }
+
+  async function submit(form: HTMLFormElement): Promise<void> {
+    collect(form);
+    const lifespan = Number(draft.lifespan);
+    const today = options.today();
+    if (
+      !isBirthDate(draft.birthDate, today) ||
+      !isLifespan(draft.birthDate, lifespan) ||
+      !draft.items.length ||
+      !isMonthDay(draft.spring) ||
+      !isMonthDay(draft.summer)
+    ) {
+      message = labels[language].invalid;
+      render();
+      return;
+    }
+    const next: Settings = {
+      ...draft,
+      items: [...draft.items],
+      spring: { ...draft.spring },
+      summer: { ...draft.summer },
+      lifespan,
+      language,
+    };
+    busy = true;
+    render();
+    try {
+      await options.save(next);
+      saved = next;
+      message = labels[language].saved;
+    } catch {
+      message = labels[language].failed;
+    } finally {
+      busy = false;
+    }
+    render();
+  }
+
+  render();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshResults();
+  });
+  window.addEventListener('pageshow', refreshResults);
+}
+
+function seasonControl(
+  name: 'spring' | 'summer',
+  label: string,
+  value: MonthDay,
+  language: Language,
+  busy: boolean,
+): string {
+  const text = labels[language];
+  return `<fieldset class="memento-season" ${busy ? 'disabled' : ''}><legend>${label}</legend><label>${text.month}<input name="${name}Month" type="number" min="1" max="12" value="${value.month}" required></label><label>${text.day}<input name="${name}Day" type="number" min="1" max="31" value="${value.day}" required></label></fieldset>`;
+}
+
+function renderResults(
+  settings: Settings,
+  language: Language,
+  today: string,
+): string {
+  if (!isBirthDate(settings.birthDate, today)) return '';
+  const result: Metrics = calculateMetrics({ ...settings, today });
+  const labelsForLanguage = metricLabels[language];
+  const locale = language === 'ja' ? 'ja-JP' : 'en-US';
+  const integer = new Intl.NumberFormat(locale);
+  const percent = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+  return `<h2>${labels[language].result}</h2><dl>${settings.items.map((key) => `<div><dt>${labelsForLanguage[key]}</dt><dd>${key === 'elapsedPercent' ? `${percent.format(result[key])}%` : integer.format(result[key])}</dd></div>`).join('')}</dl>`;
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(
+    /[&<>"']/g,
+    (char) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        char
+      ]!,
+  );
+}
