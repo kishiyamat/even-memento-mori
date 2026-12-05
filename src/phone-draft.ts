@@ -6,7 +6,12 @@ import {
   type SpendingRecipient,
   type FinanceSettings,
 } from './finance';
-import type { LovedOne } from './settings';
+import {
+  getLovedOneFrequency,
+  type LovedOne,
+  type PeopleFrequency,
+  type Settings,
+} from './settings';
 import {
   getLovedOneAssumptions,
   LOVED_ONE_RELATIONS,
@@ -40,6 +45,7 @@ export type Draft = {
   lovedOnes: {
     initials: string;
     relationship: string;
+    frequency: PeopleFrequency | '';
     age: string;
     meanAge: string;
     standardDeviation: string;
@@ -61,11 +67,15 @@ export type ParsedDraft = {
 export function lovedOneDraft(
   person: LovedOne,
   today: string,
+  settings?: Settings,
 ): Draft['lovedOnes'][number] {
   const age = String(getLovedOneAssumptions(person, today).age);
   return {
     initials: person.initials,
     relationship: person.relationship,
+    frequency: settings
+      ? (getLovedOneFrequency(person, settings) ?? '')
+      : (person.frequency ?? ''),
     age,
     displayedAge: age,
     sourceAge: person.age,
@@ -173,6 +183,7 @@ export function parseDraft(
       return {
         initials: normalized,
         relationship: p.relationship as LovedOne['relationship'],
+        frequency: p.frequency || null,
         age,
         ageDate: !editedAge && p.sourceAgeDate ? p.sourceAgeDate : today,
         ...(p.meanAge.trim() ? { meanAge: Number(p.meanAge) } : {}),

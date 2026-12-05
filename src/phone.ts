@@ -9,6 +9,7 @@ import {
 } from './finance';
 import {
   getPeopleFrequency,
+  isPeopleFrequency,
   PEOPLE_FREQUENCIES,
   validateSettings,
   type Language,
@@ -113,7 +114,7 @@ export function mountPhone(
       ? String(options.settings.finance.inheritance.amount)
       : '',
     lovedOnes: (options.settings?.lovedOnes ?? []).map((person) =>
-      lovedOneDraft(person, options.today()),
+      lovedOneDraft(person, options.today(), options.settings ?? undefined),
     ),
   };
   let busy = false,
@@ -129,6 +130,7 @@ export function mountPhone(
   const open = new Set<string>(
     options.settings?.finance ? [] : ['finance', 'finance-advanced'],
   );
+  open.add('people');
   const t = () => copy[language];
   function render() {
     const c = t();
@@ -148,7 +150,7 @@ export function mountPhone(
       : null;
     const profileSummary = `${existingAge === null ? draft.age : existingAge}${c.ageSummary}`;
     const referenceAge = nullable(draft.age) ?? DEFAULT_STARTING_AGE;
-    root.innerHTML = `<main class="mm-phone"><header><h1>${c.title}</h1><label class="mm-language"><span class="sr-only">${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label></header>${cards}${lovedProjectionMarkup(p, c, language, fmt, peopleCount)}${p?.finance ? financeResult(p.finance, p.financeWithInheritance, language, c, currency) : ''}<form novalidate><details data-key="profile" ${open.has('profile') ? 'open' : ''}><summary>${c.profile}<small>${escape(profileSummary)}</small></summary>${ageField('age', c.startingAge, draft.age, false, language)}<p class="mm-note">${escape(c.provisionalAge)}</p></details><details data-key="time" ${open.has('time') ? 'open' : ''}><summary>${c.time}</summary><fieldset><legend>${c.people}</legend>${peopleFrequencyField(draft.peopleFrequency, c)}<p class="mm-note">${escape(c.peopleFrequencyHint)}</p><p class="mm-note">${escape(c.sharedFrequency)}</p><div class="mm-loved-ones">${draft.lovedOnes.map((person, i) => lovedOneFields(person, i, c, language, open)).join('')}</div><button type="button" class="mm-loved-one-add">＋ ${escape(c.addLovedOne)}</button>${saved.current && !('peopleFrequency' in saved.current) && saved.current.peopleHoursPerWeek != null && saved.current.peopleHoursPerWeek > 0 ? `<p class="mm-note">${escape(c.legacyFrequencyHint)}</p>` : ''}</fieldset><fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${ageField('workEndAge', c.endAge, draft.workEndAge, true, language)}</fieldset></details><section class="mm-money"><h2>${c.money}</h2><p class="mm-note">${saved.current?.financeRequiresReturnReview ? escape(c.returnReview) : language === 'ja' ? '基準年齢時点の資産を現在価値で試算します。' : 'Shows an estimate in today’s money at the benchmark age.'}</p><label>${escape(c.currency)}<select name="currency">${currencyChoices()
+    root.innerHTML = `<main class="mm-phone"><header><h1>${c.title}</h1><label class="mm-language"><span class="sr-only">${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label></header>${cards}${lovedProjectionMarkup(p, c, language, fmt, peopleCount)}${p?.finance ? financeResult(p.finance, p.financeWithInheritance, language, c, currency) : ''}<form novalidate><details data-key="profile" ${open.has('profile') ? 'open' : ''}><summary>${c.profile}<small>${escape(profileSummary)}</small></summary><section class="mm-profile-fields">${ageField('age', c.startingAge, draft.age, false, language)}<p class="mm-note">${escape(c.provisionalAge)}</p></section></details><details data-key="people" ${open.has('people') ? 'open' : ''}><summary>${c.people}</summary><fieldset class="mm-people-fieldset"><button type="button" class="mm-loved-one-add">＋ ${escape(c.addLovedOne)}</button>${draft.lovedOnes.length === 0 && saved.current && getPeopleFrequency(saved.current) !== null ? `<div class="mm-legacy-frequency">${peopleFrequencyField(draft.peopleFrequency, c)}<p class="mm-note">${escape(c.peopleFrequencyHint)}</p>${!('peopleFrequency' in saved.current) && saved.current.peopleHoursPerWeek != null && saved.current.peopleHoursPerWeek > 0 ? `<p class="mm-note">${escape(c.legacyFrequencyHint)}</p>` : ''}</div>` : ''}<div class="mm-loved-ones">${draft.lovedOnes.map((person, i) => lovedOneFields(person, i, c, language, open)).join('')}</div></fieldset></details><details data-key="time" ${open.has('time') ? 'open' : ''}><summary>${c.time}</summary><fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${ageField('workEndAge', c.endAge, draft.workEndAge, true, language)}</fieldset></details><section class="mm-money"><h2>${c.money}</h2><p class="mm-note">${saved.current?.financeRequiresReturnReview ? escape(c.returnReview) : language === 'ja' ? '基準年齢時点の資産を現在価値で試算します。' : 'Shows an estimate in today’s money at the benchmark age.'}</p><label>${escape(c.currency)}<select name="currency">${currencyChoices()
       .map(
         (code) =>
           `<option value="${escape(code)}" ${draft.currency === code ? 'selected' : ''}>${escape(code)}</option>`,
@@ -249,8 +251,9 @@ export function mountPhone(
         sourceAge: null,
         sourceAgeDate: null,
         displayedAge: '',
+        frequency: '',
       });
-      open.add('time');
+      open.add('people');
       render();
       root
         .querySelector<HTMLInputElement>(
@@ -323,7 +326,9 @@ export function mountPhone(
   function collect(form: HTMLFormElement) {
     const d = new FormData(form);
     draft.age = String(d.get('age') ?? '');
-    draft.peopleFrequency = String(d.get('peopleFrequency') ?? '');
+    const sharedFrequency = d.get('peopleFrequency');
+    if (sharedFrequency !== null)
+      draft.peopleFrequency = String(sharedFrequency);
     draft.workHours = String(d.get('workHours') ?? '');
     draft.workEndAge = String(d.get('workEndAge') ?? '');
     draft.assets = String(d.get('assets') ?? '');
@@ -342,6 +347,9 @@ export function mountPhone(
     draft.lovedOnes = draft.lovedOnes.map((person, i) => ({
       ...person,
       initials: String(d.get(`personInitials-${i}`) ?? ''),
+      frequency: isPeopleFrequency(d.get(`personFrequency-${i}`))
+        ? (d.get(`personFrequency-${i}`) as PeopleFrequency)
+        : '',
       relationship: String(d.get(`personRelation-${i}`) ?? ''),
       age: String(d.get(`personAge-${i}`) ?? ''),
       meanAge: String(d.get(`personMean-${i}`) ?? ''),
@@ -381,8 +389,9 @@ export function mountPhone(
               birthDate,
               language,
               peopleHoursPerWeek: saved.current?.peopleHoursPerWeek ?? null,
-              peopleFrequency: (draft.peopleFrequency ||
-                null) as PeopleFrequency | null,
+              peopleFrequency: isPeopleFrequency(draft.peopleFrequency)
+                ? draft.peopleFrequency
+                : null,
               workHoursPerWeek: nullable(draft.workHours),
               workEndAge: nullable(draft.workEndAge),
               finance,
@@ -403,7 +412,7 @@ export function mountPhone(
             ? t().invalidInheritanceEvent
             : t().invalid;
       const section = invalidPersonField
-        ? 'time'
+        ? 'people'
         : !birthDate || !isBirthDate(birthDate, options.today())
           ? 'profile'
           : !validTimeDraft(draft)
@@ -464,7 +473,7 @@ export function mountPhone(
       await options.save(next);
       saved.current = next;
       draft.lovedOnes = (next.lovedOnes ?? []).map((person) =>
-        lovedOneDraft(person, options.today()),
+        lovedOneDraft(person, options.today(), next),
       );
       message = t().saved;
     } catch {
@@ -550,16 +559,18 @@ function lovedOneFields(
         defaults.meanAge + Math.max(0, Number(age) - MAX_PROJECTION_AGE)
       ).toFixed(2)
     : '';
-  return `<article class="mm-loved-row"><div class="mm-loved-row__head"><strong>${escape(person.initials || c.people)}</strong><button type="button" class="mm-remove-loved" data-remove-loved="${i}">${escape(c.remove)}</button></div><label>${escape(c.initials)}<input name="personInitials-${i}" type="text" maxlength="12" autocomplete="off" value="${escape(person.initials)}" placeholder="K.T." aria-describedby="loved-hint-${i}"></label><small class="mm-note" id="loved-hint-${i}">${language === 'ja' ? '英字1〜3文字のイニシャルを使います。' : 'Use 1–3 letters for initials.'}</small><label>${escape(c.relationship)}<select name="personRelation-${i}"><option value="">${escape(c.peopleUnset)}</option>${relation}</select></label>${ageField(`personAge-${i}`, c.personAge, person.age, false, language)}<details class="mm-person-advanced" data-key="person-advanced-${i}" ${open.has(`person-advanced-${i}`) ? 'open' : ''}><summary>${escape(c.personAdvanced)}</summary>${`<label>${escape(c.lifespanMean)}<input name="personMean-${i}" type="number" inputmode="decimal" min="${person.age || 0}" max="150" step="any" value="${escape(person.meanAge)}" placeholder="${defaultMean}"></label>`}${`<label>${escape(c.deviation)}<input name="personDeviation-${i}" type="number" inputmode="decimal" min="0" max="50" step="any" value="${escape(person.standardDeviation)}" placeholder="${defaults?.standardDeviation ?? ''}"></label>`}<p class="mm-note">${language === 'ja' ? '空欄には年齢別の初期値が適用されます。' : 'Blank fields use defaults for the current age.'}</p></details></article>`;
+  return `<article class="mm-loved-row"><div class="mm-loved-row__head"><strong>${escape(person.initials || c.people)}</strong><button type="button" class="mm-remove-loved" data-remove-loved="${i}">${escape(c.remove)}</button></div><label>${escape(c.initials)}<input name="personInitials-${i}" type="text" maxlength="12" autocomplete="off" value="${escape(person.initials)}" placeholder="K.T." aria-describedby="loved-hint-${i}"></label><small class="mm-note" id="loved-hint-${i}">${language === 'ja' ? '英字1〜3文字のイニシャルを使います。' : 'Use 1–3 letters for initials.'}</small>${ageField(`personAge-${i}`, c.personAge, person.age, false, language)}<label>${escape(c.peopleFrequencyLabel)}<select name="personFrequency-${i}">${peopleFrequencyOptions(person.frequency, c)}</select></label><label>${escape(c.relationship)}<select name="personRelation-${i}"><option value="">${escape(c.peopleUnset)}</option>${relation}</select></label><details class="mm-person-advanced" data-key="person-advanced-${i}" ${open.has(`person-advanced-${i}`) ? 'open' : ''}><summary>${escape(c.personAdvanced)}</summary><label>${escape(c.lifespanMean)}<input name="personMean-${i}" type="number" inputmode="decimal" min="${person.age || 0}" max="150" step="any" value="${escape(person.meanAge)}" placeholder="${defaultMean}"></label><label>${escape(c.deviation)}<input name="personDeviation-${i}" type="number" inputmode="decimal" min="0" max="50" step="any" value="${escape(person.standardDeviation)}" placeholder="${defaults?.standardDeviation ?? ''}"></label><p class="mm-note">${language === 'ja' ? '空欄には年齢別の初期値が適用されます。' : 'Blank fields use defaults for the current age.'}</p></details></article>`;
 }
 function peopleFrequencyField(value: string, c: Copy) {
-  const options = ['', ...PEOPLE_FREQUENCIES]
+  return `<label>${escape(c.peopleFrequencyLabel)}<select name="peopleFrequency">${peopleFrequencyOptions(value, c)}</select></label>`;
+}
+function peopleFrequencyOptions(value: string, c: Copy) {
+  return ['', ...PEOPLE_FREQUENCIES]
     .map(
       (frequency) =>
         `<option value="${frequency}" ${frequency === value ? 'selected' : ''}>${escape(c.frequencyNames[frequency as PeopleFrequency | ''])}</option>`,
     )
     .join('');
-  return `<label>${escape(c.peopleFrequencyLabel)}<select name="peopleFrequency">${options}</select></label>`;
 }
 function numberField(
   name: string,

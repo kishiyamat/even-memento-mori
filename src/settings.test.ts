@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_STARTING_AGE,
   getPeopleFrequency,
+  getLovedOneFrequency,
+  isPeopleFrequency,
+  PEOPLE_FREQUENCIES,
   defaultLanguage,
   loadSettings,
   saveSettings,
@@ -146,6 +149,70 @@ describe('settings persistence', () => {
     await expect(loadSettings(storage, '2026-12-05')).resolves.toEqual(value);
     await saveSettings(storage, withPrivateExtra as unknown as Settings);
     expect(JSON.parse(stored).settings.lovedOnes[0]).not.toHaveProperty('name');
+  });
+
+  it('persists per-person frequency, including explicit unset and legacy omission', async () => {
+    const withFrequencies: Settings = {
+      ...sample,
+      peopleFrequency: 'monthly',
+      lovedOnes: [
+        {
+          initials: 'A',
+          relationship: 'friend',
+          age: 35,
+          ageDate: '2026-12-05',
+          frequency: 'daily',
+        },
+        {
+          initials: 'B',
+          relationship: 'parent',
+          age: 60,
+          ageDate: '2026-12-05',
+          frequency: null,
+        },
+        {
+          initials: 'C',
+          relationship: 'other',
+          age: 20,
+          ageDate: '2026-12-05',
+        },
+      ],
+    };
+    let stored = '';
+    const storage = {
+      setLocalStorage: vi.fn(async (_key: string, value: string) => {
+        stored = value;
+        return true;
+      }),
+      getLocalStorage: vi.fn(async () => stored),
+    };
+    await saveSettings(storage, withFrequencies);
+    await expect(loadSettings(storage, '2026-12-05')).resolves.toEqual(
+      withFrequencies,
+    );
+    expect(
+      getLovedOneFrequency(withFrequencies.lovedOnes![0], withFrequencies),
+    ).toBe('daily');
+    expect(
+      getLovedOneFrequency(withFrequencies.lovedOnes![1], withFrequencies),
+    ).toBeNull();
+    expect(
+      getLovedOneFrequency(withFrequencies.lovedOnes![2], withFrequencies),
+    ).toBe('monthly');
+    expect(isPeopleFrequency('daily')).toBe(true);
+    expect(isPeopleFrequency('invalid')).toBe(false);
+    expect(PEOPLE_FREQUENCIES[0]).toBe('daily');
+    expect(
+      validateSettings(
+        {
+          ...withFrequencies,
+          lovedOnes: [
+            { ...withFrequencies.lovedOnes![0], frequency: 'yearly' },
+          ],
+        },
+        '2026-12-05',
+      ),
+    ).toBeNull();
   });
 
   it('loads v4 records without the optional loved ones field', async () => {

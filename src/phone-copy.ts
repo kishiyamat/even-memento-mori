@@ -133,6 +133,7 @@ export const copy: Record<Language, Copy> = {
       '以前の時間設定を「毎週」として扱っています。保存するとこの頻度に更新されます。',
     frequencyNames: {
       '': '未設定',
+      daily: '毎日',
       weekly: '毎週',
       biweekly: '2週間に1回',
       monthly: '月1回',
@@ -247,6 +248,7 @@ export const copy: Record<Language, Copy> = {
       'Your previous hours setting is treated as weekly. Saving updates it to this frequency.',
     frequencyNames: {
       '': 'Not set',
+      daily: 'Daily',
       weekly: 'Weekly',
       biweekly: 'Every 2 weeks',
       monthly: 'Monthly',

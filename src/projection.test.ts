@@ -90,6 +90,7 @@ describe('life projection', () => {
 
   it('counts complete intervals using the selected frequency and shared day horizon', () => {
     const cases = [
+      ['daily', 7],
       ['weekly', 7],
       ['biweekly', 14],
       ['monthly', 365.2425 / 12],
@@ -115,6 +116,64 @@ describe('life projection', () => {
       calculateProjection({ ...settings, peopleFrequency: null }, '2024-02-28')
         .peopleWeeks,
     ).toBeNull();
+  });
+
+  it('projects each loved one at their own cadence and inherits for older records', () => {
+    const lovedOnes = [
+      {
+        initials: 'D',
+        relationship: 'friend' as const,
+        age: 70,
+        ageDate: '2024-02-28',
+        meanAge: 90,
+        standardDeviation: 0,
+        frequency: 'daily' as const,
+      },
+      {
+        initials: 'W',
+        relationship: 'friend' as const,
+        age: 70,
+        ageDate: '2024-02-28',
+        meanAge: 90,
+        standardDeviation: 0,
+        frequency: 'weekly' as const,
+      },
+      {
+        initials: 'M',
+        relationship: 'friend' as const,
+        age: 70,
+        ageDate: '2024-02-28',
+        meanAge: 90,
+        standardDeviation: 0,
+        frequency: 'monthly' as const,
+      },
+      {
+        initials: 'L',
+        relationship: 'friend' as const,
+        age: 70,
+        ageDate: '2024-02-28',
+        meanAge: 90,
+        standardDeviation: 0,
+      },
+      {
+        initials: 'N',
+        relationship: 'friend' as const,
+        age: 70,
+        ageDate: '2024-02-28',
+        meanAge: 90,
+        standardDeviation: 0,
+        frequency: null,
+      },
+    ];
+    const result = calculateProjection(
+      { ...settings, peopleFrequency: 'weekly', lovedOnes },
+      '2024-02-28',
+    );
+    expect(result.lovedOnes[0].weeks).toBe(result.lovedOnes[1].weeks);
+    expect(result.lovedOnes[2].weeks).toBeLessThan(result.lovedOnes[1].weeks!);
+    expect(result.lovedOnes[3].weeks).toBe(result.lovedOnes[1].weeks);
+    expect(result.lovedOnes[4].weeks).toBeNull();
+    expect(result.lovedOnes[0].weeks).toBe(Math.floor((20 * 365.2425) / 7));
   });
 
   it('floors interval boundaries and returns zero at the horizon', () => {

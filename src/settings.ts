@@ -3,19 +3,13 @@ import { isBirthDate, localDate } from './calendar';
 import { isCurrencyCode } from './currency';
 import { isFinanceSettings, type FinanceSettings } from './finance';
 import { isLovedOne, type LovedOne } from './loved-ones';
+import { isPeopleFrequency, type PeopleFrequency } from './frequency';
+export { PEOPLE_FREQUENCIES, isPeopleFrequency } from './frequency';
+export type { PeopleFrequency } from './frequency';
 export { LOVED_ONE_RELATIONS, normalizeInitials } from './loved-ones';
 export type { LovedOne, LovedOneRelation } from './loved-ones';
 
 export type Language = 'en' | 'ja';
-export const PEOPLE_FREQUENCIES = [
-  'weekly',
-  'biweekly',
-  'monthly',
-  'quarterly',
-  'annually',
-  'none',
-] as const;
-export type PeopleFrequency = (typeof PEOPLE_FREQUENCIES)[number];
 export type Settings = {
   birthDate: string;
   language: Language;
@@ -33,6 +27,15 @@ export function getPeopleFrequency(settings: Settings): PeopleFrequency | null {
   if (settings.peopleFrequency !== undefined) return settings.peopleFrequency;
   if (settings.peopleHoursPerWeek === null) return null;
   return settings.peopleHoursPerWeek > 0 ? 'weekly' : 'none';
+}
+
+export function getLovedOneFrequency(
+  person: LovedOne,
+  settings: Settings,
+): PeopleFrequency | null {
+  return person.frequency === undefined
+    ? getPeopleFrequency(settings)
+    : person.frequency;
 }
 
 const STORAGE_KEY = 'memento-mori.settings';
@@ -69,8 +72,7 @@ export function validateSettings(
   const validPeopleFrequency = (
     frequency: unknown,
   ): frequency is PeopleFrequency | null =>
-    frequency === null ||
-    PEOPLE_FREQUENCIES.some((choice) => choice === frequency);
+    frequency === null || isPeopleFrequency(frequency);
   if (
     (peopleFrequency !== undefined && !validPeopleFrequency(peopleFrequency)) ||
     !validHours(peopleHoursPerWeek) ||
@@ -117,6 +119,9 @@ export function validateSettings(
             ...(person.standardDeviation === undefined
               ? {}
               : { standardDeviation: person.standardDeviation }),
+            ...(person.frequency === undefined
+              ? {}
+              : { frequency: person.frequency }),
           })),
         }),
     ...(currency === undefined ? {} : { currency }),

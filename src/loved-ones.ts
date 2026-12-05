@@ -1,5 +1,6 @@
 import { getLifeTableDefaults } from './life-table';
 import { clampDay, parseDate, toOrdinal } from './calendar';
+import { isPeopleFrequency, type PeopleFrequency } from './frequency';
 
 export const LOVED_ONE_RELATIONS = [
   'parent',
@@ -18,6 +19,7 @@ export type LovedOne = {
   ageDate: string;
   meanAge?: number;
   standardDeviation?: number;
+  frequency?: PeopleFrequency | null;
 };
 
 export function normalizeInitials(value: string): string | null {
@@ -54,7 +56,10 @@ export function isLovedOne(value: unknown, today: string): value is LovedOne {
       (typeof person.standardDeviation === 'number' &&
         Number.isFinite(person.standardDeviation) &&
         person.standardDeviation >= 0 &&
-        person.standardDeviation <= 50))
+        person.standardDeviation <= 50)) &&
+    (person.frequency === undefined ||
+      person.frequency === null ||
+      isPeopleFrequency(person.frequency))
   );
 }
 

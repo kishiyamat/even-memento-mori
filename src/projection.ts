@@ -5,7 +5,7 @@ import {
   type FinanceProjection,
 } from './finance';
 import type { Settings } from './settings';
-import { getPeopleFrequency } from './settings';
+import { getLovedOneFrequency, getPeopleFrequency } from './settings';
 import { getLovedOneAssumptions, type LovedOne } from './loved-ones';
 
 export const LIFE_EXPECTANCY = 84.13;
@@ -22,6 +22,7 @@ const PEOPLE_INTERVAL_DAYS: Record<
   number
 > = {
   weekly: 7,
+  daily: 7,
   biweekly: 14,
   monthly: 365.2425 / 12,
   quarterly: 365.2425 / 4,
@@ -165,8 +166,9 @@ export function calculateProjection(
     const assumptions = getLovedOneAssumptions(person, today);
     const capYears = remainingDays / 365.2425;
     const ownMean = assumptions.meanAge - assumptions.age;
+    const personFrequency = getLovedOneFrequency(person, settings);
     const interval =
-      frequency === null ? null : PEOPLE_INTERVAL_DAYS[frequency];
+      personFrequency === null ? null : PEOPLE_INTERVAL_DAYS[personFrequency];
     const toWeeks = (years: number) =>
       Math.floor((years * 365.2425) / (interval ?? Infinity));
     const expectedYears = expectedCappedYears(

@@ -197,6 +197,25 @@ body {
   border: 0;
   border-top: 1px solid #e7e4db;
 }
+.mm-profile-fields {
+  padding: 0 0.85rem 0.6rem;
+}
+.mm-phone form .mm-profile-fields .mm-age-field {
+  margin: 0;
+}
+.mm-profile-fields .mm-note {
+  margin: 0.65rem 0 0;
+}
+.mm-people-fieldset {
+  margin-inline: 0 !important;
+  padding-inline: 0 !important;
+}
+.mm-legacy-frequency {
+  padding: 0 0.85rem;
+}
+.mm-legacy-frequency .mm-note {
+  margin-inline: 0;
+}
 .mm-phone legend {
   padding: 0.3rem 0;
   color: #3c3d36;
@@ -217,6 +236,9 @@ body {
 .mm-loved-row {
   padding: 0.2rem 0 0.65rem;
   border-bottom: 1px solid var(--line);
+}
+.mm-loved-row .mm-age-field {
+  margin-inline: 0.85rem;
 }
 .mm-loved-row__head {
   display: flex;
@@ -416,10 +438,10 @@ body {
   justify-self: start;
   margin-inline: 0;
 }
-.mm-age-field {
+.mm-phone form .mm-age-field {
   display: block;
   min-width: 0;
-  margin: 0 !important;
+  margin: 0.7rem 0.85rem;
 }
 .mm-age-field > span {
   display: block;
