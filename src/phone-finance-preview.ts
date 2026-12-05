@@ -12,6 +12,8 @@ import './phone-finance-preview.css';
 const words = {
   en: {
     title: 'Finance preview',
+    estimate: 'Quick estimate',
+    currentAssets: 'Current assets',
     spending: 'Annual spending',
     living: 'Living',
     self: 'For me',
@@ -54,9 +56,15 @@ const words = {
     waiting: 'Complete valid finance inputs to preview.',
     review: 'Review the return assumption to see the asset path.',
     noPath: 'Asset path appears when a projection is available.',
+    assumptions:
+      'Assumes {return}% annual return and {inflation}% inflation; investment gains are after tax.',
+    atAge: 'at age',
+    breakdown: 'Estimate breakdown',
   },
   ja: {
     title: '資産プレビュー',
+    estimate: '概算',
+    currentAssets: '現在の資産',
     spending: '年間支出',
     living: '暮らすため',
     self: '自分のため',
@@ -99,6 +107,10 @@ const words = {
     waiting: '有効な金融入力をそろえると試算を表示します。',
     review: 'リターン設定を確認すると資産推移を表示できます。',
     noPath: '試算を利用できると資産推移を表示します。',
+    assumptions:
+      '年率リターン {return}%・インフレ率 {inflation}%（運用損益は税引後）',
+    atAge: '歳時点',
+    breakdown: '試算の内訳',
   },
 } as const;
 
@@ -175,7 +187,7 @@ export function financePreviewMarkup(
 ): string {
   const t = words[language];
   if (!finance)
-    return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.title)}</h3><p class="mm-finance-preview__empty">${esc(t.waiting)}</p></section>`;
+    return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.estimate)}</h3><p class="mm-finance-preview__empty">${esc(t.waiting)}</p></section>`;
 
   const projectedFinance = p?.finance ?? null;
   const debts = finance.debts ?? [];
@@ -191,7 +203,14 @@ export function financePreviewMarkup(
   const breakdown = currentBand?.spendingBreakdown;
   const currentDebt = debts.reduce((sum, debt) => sum + debt.principal, 0);
   const assetValue = projectedFinance?.endBalance ?? finance.assets;
-  const assetLabel = projectedFinance ? t.assets : t.startingAssets;
+  const benchmarkAge = points.at(-1)?.age;
+  const estimateAge =
+    benchmarkAge === undefined
+      ? ''
+      : ` · ${language === 'ja' ? `${ageLabel(benchmarkAge, language)}時点` : `${t.atAge} ${ageLabel(benchmarkAge, language)}`}`;
+  const assumptions = t.assumptions
+    .replace('{return}', String(finance.annualReturnPct))
+    .replace('{inflation}', String(finance.inflationPct));
   const lastActiveLaborPeriod = [...periods]
     .reverse()
     .find((period) => period.laborIncome > 0);
@@ -235,14 +254,10 @@ export function financePreviewMarkup(
           debts.reduce((sum, debt) => sum + monthlyDebtPayment(debt), 0),
           language,
         ),
-      )}</strong><small>${esc(currency)} / ${language === 'ja' ? '月' : 'month'}</small></div><div><span>${esc(t.netAssets)}</span><strong>${esc(compactCurrency(assetValue - endingDebt, language))}</strong><small>${esc(currency)} · ${esc(t.today)}</small></div>`
+      )}</strong><small>${esc(currency)} / ${language === 'ja' ? '月' : 'month'}</small></div>`
     : '';
-  const summary = `<div class="mm-finance-preview__summary">${laborSummary}${currentFinanceSummary}${futureSummary}<div><span>${esc(assetLabel)}</span><strong>${esc(compactCurrency(assetValue, language))}</strong><small>${esc(currency)} · ${esc(t.today)}</small></div>${debtSummary}</div>${hasDebts ? `<p class="mm-finance-preview__flow-note">${esc(t.housingExcluded)}</p>` : ''}`;
-  if (!points.length) {
-    const note = p ? t.review : t.noPath;
-    return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.title)}</h3>${summary}<p class="mm-finance-preview__empty">${esc(note)}</p></section>`;
-  }
-
+  const summary = `<div class="mm-finance-preview__summary">${laborSummary}${currentFinanceSummary}${futureSummary}${debtSummary}</div>${hasDebts ? `<p class="mm-finance-preview__flow-note">${esc(t.housingExcluded)}</p>` : ''}`;
+  const estimate = `<div class="mm-finance-preview__lead"><strong>${esc(compactCurrency(assetValue, language))}</strong><span class="mm-finance-preview__currency">${esc(currency)} · ${esc(points.length ? t.today : t.currentAssets)}${points.length ? esc(estimateAge) : ''}</span></div><p class="mm-finance-preview__assumptions">${esc(assumptions)}</p>`;
   const debtBalances = projectedFinance?.debtBalances;
   const netPoints = points.map((point, index) => ({
     ...point,
@@ -319,8 +334,12 @@ export function financePreviewMarkup(
   const events = namedEvents
     ? `<ul class="mm-finance-preview__events" aria-label="${esc(t.eventSummary)}">${namedEvents}${moreCount > 0 ? `<li>${esc(t.moreEvents.replace('{count}', String(moreCount)))}</li>` : ''}</ul>`
     : '';
+  if (!points.length) {
+    const note = p ? t.review : t.noPath;
+    return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.estimate)}</h3>${estimate}<p class="mm-finance-preview__empty">${esc(note)}</p><details data-preview-detail="breakdown"><summary>${esc(t.breakdown)}</summary>${summary}${incomeGapSummary}${events}<p class="mm-finance-preview__flow-note">${esc(t.flows)}</p></details></section>`;
+  }
   const debtHeaders = hasDebts
     ? `<th>${esc(t.debtPayment)}</th><th>${esc(t.debtBalance)}</th><th>${esc(t.netAssets)}</th>`
     : '';
-  return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.title)}</h3><p class="mm-finance-preview__today">${esc(t.today)}</p>${summary}${incomeGapSummary}${events}<figure>${chart(points, language, currency, alternative)}<figcaption>${esc(t.assets)} · ${esc(t.today)}${alternative ? ` <span class="mm-finance-preview__key">${language === 'ja' ? '基準 / 相続あり' : 'Baseline / with inheritance'}</span>` : ''}</figcaption></figure><p class="mm-finance-preview__flow-note">${esc(t.flows)}</p>${shortfall}<details><summary>${esc(t.table)}</summary><p class="mm-finance-preview__scroll-hint">${esc(t.scrollHint)}</p><p class="mm-finance-preview__scroll-hint">${esc(t.tableFlowNote)}</p><div class="mm-finance-preview__table-wrap"><table><thead><tr><th>${esc(t.age)}</th><th>${esc(t.labor)}</th><th>${esc(t.pension)}</th><th>${esc(t.investment)}</th><th>${esc(t.otherFlow)}</th>${debtHeaders}<th>${esc(t.assetChange)}</th><th>${esc(t.balance)}</th></tr></thead><tbody>${rows}</tbody></table></div></details></section>`;
+  return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.estimate)}</h3>${estimate}<figure>${chart(points, language, currency, alternative)}<figcaption>${esc(t.assets)} · ${esc(t.today)}${alternative ? ` <span class="mm-finance-preview__key">${language === 'ja' ? '基準 / 相続あり' : 'Baseline / with inheritance'}</span>` : ''}</figcaption></figure>${shortfall}<details data-preview-detail="breakdown"><summary>${esc(t.breakdown)}</summary>${summary}${incomeGapSummary}${events}<p class="mm-finance-preview__flow-note">${esc(t.flows)}</p></details><details data-preview-detail="yearly"><summary>${esc(t.table)}</summary><p class="mm-finance-preview__scroll-hint">${esc(t.scrollHint)}</p><p class="mm-finance-preview__scroll-hint">${esc(t.tableFlowNote)}</p><div class="mm-finance-preview__table-wrap"><table><thead><tr><th>${esc(t.age)}</th><th>${esc(t.labor)}</th><th>${esc(t.pension)}</th><th>${esc(t.investment)}</th><th>${esc(t.otherFlow)}</th>${debtHeaders}<th>${esc(t.assetChange)}</th><th>${esc(t.balance)}</th></tr></thead><tbody>${rows}</tbody></table></div></details></section>`;
 }

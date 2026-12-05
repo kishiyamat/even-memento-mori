@@ -12,6 +12,25 @@
   font-size: 0.9rem;
   font-weight: 600;
 }
+.mm-finance-preview__lead {
+  display: grid;
+  gap: 0.08rem;
+  margin-top: 0.35rem;
+}
+.mm-finance-preview__lead strong {
+  overflow-wrap: anywhere;
+  font-size: clamp(1.4rem, 7vw, 1.9rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.mm-finance-preview__currency,
+.mm-finance-preview__assumptions {
+  color: #65665e;
+  font-size: 0.7rem;
+}
+.mm-finance-preview__assumptions {
+  margin: 0.2rem 0 0;
+}
 .mm-finance-preview__today,
 .mm-finance-preview__empty,
 .mm-finance-preview__flow-note,

@@ -165,6 +165,8 @@ export function mountPhone(
   };
   let busy = false,
     message = '';
+  let pointerActivation = false;
+  let previewUpdatePending = false;
   let returnChoice: '0' | '2' | '4' | 'custom' | null =
     options.settings?.finance && !options.settings.financeRequiresReturnReview
       ? ['0', '2', '4'].includes(
@@ -173,7 +175,7 @@ export function mountPhone(
         ? (String(options.settings.finance.annualReturnPct) as '0' | '2' | '4')
         : 'custom'
       : null;
-  const open = new Set<string>(options.settings?.finance ? [] : ['finance']);
+  const open = new Set<string>();
   open.add('people');
   let destroyAmountMasks: (() => void) | null = null;
   const t = () => copy[language];
@@ -247,8 +249,24 @@ export function mountPhone(
     form.addEventListener('input', () => {
       collect(form);
       if (document.activeElement?.matches('[data-amount]')) return;
-      const preview = root.querySelector<HTMLElement>('[data-finance-preview]');
-      if (preview) preview.innerHTML = previewMarkup();
+      refreshFinancePreview();
+    });
+    form.addEventListener('pointerdown', () => {
+      pointerActivation = true;
+    });
+    form.addEventListener('click', () => {
+      pointerActivation = false;
+      if (previewUpdatePending) {
+        previewUpdatePending = false;
+        window.setTimeout(refreshFinancePreview, 0);
+      }
+    });
+    form.addEventListener('pointercancel', () => {
+      pointerActivation = false;
+      if (previewUpdatePending) {
+        previewUpdatePending = false;
+        window.setTimeout(refreshFinancePreview, 0);
+      }
     });
     form.addEventListener('focusout', (event) => {
       const input = event.target as HTMLInputElement;
@@ -262,10 +280,7 @@ export function mountPhone(
       }
       if (input.matches('[data-amount]')) {
         collect(form);
-        const preview = root.querySelector<HTMLElement>(
-          '[data-finance-preview]',
-        );
-        if (preview) preview.innerHTML = previewMarkup();
+        refreshPreviewWhenSafe();
       }
     });
     root
@@ -282,10 +297,7 @@ export function mountPhone(
     form.addEventListener('change', (event) => {
       collect(form);
       if (!document.activeElement?.matches('[data-amount]')) {
-        const preview = root.querySelector<HTMLElement>(
-          '[data-finance-preview]',
-        );
-        if (preview) preview.innerHTML = previewMarkup();
+        refreshPreviewWhenSafe();
       }
       if (
         event.target instanceof HTMLInputElement &&
@@ -355,7 +367,7 @@ export function mountPhone(
         age: '',
         amount: '',
       });
-      open.add('finance');
+      open.add('finance-details');
       open.add('parent-events');
       render();
     });
@@ -392,7 +404,7 @@ export function mountPhone(
         annualInflow: currentBandAge ? draft.otherIncome : '',
         annualOutflow: currentBandAge ? draft.annualSpending : '',
       });
-      open.add('finance');
+      open.add('finance-details');
       open.add('finance-advanced');
       render();
     });
@@ -435,7 +447,8 @@ export function mountPhone(
     draft.assets = String(d.get('assets') ?? '');
     draft.returnPct = String(d.get('returnPct') ?? '');
     draft.inflation = String(d.get('inflation') ?? '');
-    draft.annualSpending = String(d.get('annualSpending') ?? '');
+    if (d.has('annualSpending'))
+      draft.annualSpending = String(d.get('annualSpending') ?? '');
     draft.otherIncome = String(d.get('otherIncome') ?? '');
     draft.pensionStartAge = String(d.get('pensionStartAge') ?? '');
     draft.pensionAmount = String(d.get('pensionAmount') ?? '');
@@ -544,8 +557,22 @@ export function mountPhone(
               ? 'time'
               : 'finance';
       open.add(section);
+      const hasAdvancedFinanceError =
+        [
+          'inflation',
+          'pension',
+          'otherIncome',
+          'bands',
+          'spendingBreakdown',
+          'debts',
+        ].includes(financeIssue ?? '') ||
+        invalidParent ||
+        invalidInheritance ||
+        invalidDebtRow >= 0;
+      if (hasAdvancedFinanceError) open.add('finance-details');
       if (financeIssue === 'bands') open.add('finance-advanced');
-      if (financeIssue === 'otherIncome') open.add('finance-income');
+      if (financeIssue === 'otherIncome' || financeIssue === 'pension')
+        open.add('finance-income');
       if (financeIssue === 'debts' || invalidDebtRow >= 0) open.add('debts');
       if (
         invalidPersonField === 'personMean' ||
@@ -715,6 +742,28 @@ export function mountPhone(
       !draft.workEndAge.trim()
       ? `<p class="mm-note mm-labor-note">${escape(t().workEndRequired)}</p>${markup}`
       : markup;
+  }
+  function refreshFinancePreview() {
+    const preview = root.querySelector<HTMLElement>('[data-finance-preview]');
+    if (!preview) return;
+    const openDetails = new Map(
+      [
+        ...preview.querySelectorAll<HTMLDetailsElement>(
+          'details[data-preview-detail]',
+        ),
+      ].map((detail) => [detail.dataset.previewDetail!, detail.open]),
+    );
+    preview.innerHTML = previewMarkup();
+    preview
+      .querySelectorAll<HTMLDetailsElement>('details[data-preview-detail]')
+      .forEach((detail) => {
+        const wasOpen = openDetails.get(detail.dataset.previewDetail!);
+        if (wasOpen !== undefined) detail.open = wasOpen;
+      });
+  }
+  function refreshPreviewWhenSafe() {
+    if (pointerActivation) previewUpdatePending = true;
+    else refreshFinancePreview();
   }
   function resolvedBirthDate(): string | null {
     if (draft.age.trim() === '') return null;

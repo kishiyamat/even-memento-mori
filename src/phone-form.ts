@@ -23,7 +23,6 @@ export function financeFormMarkup(
 ): string {
   const spendingBreakdown = draft.splitEnabled
     ? [
-        `<p class="mm-note">${escape(language === 'ja' ? '内訳の合計が年間支出を置き換えます。無効にすると、保存済みの年間支出に戻ります。' : 'The category total replaces annual spending. Turning this off restores the saved annual total.')}</p>`,
         amountField(
           'spendingLiving',
           c.spendingPurposeNames.living,
@@ -67,7 +66,7 @@ export function financeFormMarkup(
     '</fieldset></details>',
   ].join('');
   const advancedDetails = [
-    `<details class="mm-advanced" data-key="finance-advanced" ${draft.bands.length || open.has('finance-advanced') ? 'open' : ''}>`,
+    `<details class="mm-advanced" data-key="finance-advanced" ${open.has('finance-advanced') ? 'open' : ''}>`,
     `<summary>${language === 'ja' ? '将来の支出・収入を設定' : 'Set future spending and income'}</summary>`,
     `<p class="mm-note">${language === 'ja' ? '選択した年齢から、年間支出と収入の両方が切り替わります。' : 'From the selected age, both annual spending and income change.'}</p>`,
     `<div class="mm-bands">${draft.bands.map((b, i) => bandFields(b, i, c, draft.currency, language)).join('')}</div>`,
@@ -106,7 +105,30 @@ export function financeFormMarkup(
 
   return [
     `<section class="mm-money"><h2>${c.money}</h2>`,
-    `<p class="mm-note">${returnReview ? escape(c.returnReview) : language === 'ja' ? '基準年齢時点の資産を現在価値で試算します。' : 'Shows an estimate in today’s money at the benchmark age.'}</p>`,
+    returnReview ? `<p class="mm-note">${escape(c.returnReview)}</p>` : '',
+    `<div class="mm-finance-basics">`,
+    amountField(
+      'assets',
+      `${c.assets.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`,
+      draft.assets,
+    ),
+    returnPicker(returnChoice, draft.returnPct, c.returnPct, language),
+    draft.splitEnabled
+      ? `<p class="mm-spending-indicator">${escape(language === 'ja' ? '年間支出は内訳の合計を使用' : 'Uses spending breakdown for annual spending')}</p>`
+      : amountField(
+          'annualSpending',
+          `${c.annualSpending} (${draft.currency})`,
+          draft.annualSpending,
+        ),
+    amountField(
+      'annualLaborIncome',
+      `${c.laborIncome} (${language === 'ja' ? `任意・${draft.currency}` : `optional, ${draft.currency}`})`,
+      draft.annualLaborIncome,
+    ),
+    `<p class="mm-note mm-labor-note">${escape(language === 'ja' ? '手取り給与は設定した退職年齢まで計上します。' : 'After-tax salary is counted through your work end age.')}</p>`,
+    `</div><div data-finance-preview>${financePreview}</div>`,
+    `<details class="mm-finance-details" data-key="finance-details" ${open.has('finance-details') ? 'open' : ''}>`,
+    `<summary><span>${language === 'ja' ? '詳細設定' : 'Detailed settings'}</span><small>${language === 'ja' ? '年金・ローン' : 'Pensions & loans'}</small></summary>`,
     `<label>${escape(c.currency)}<select name="currency">${currencyChoices()
       .map(
         (code) =>
@@ -114,12 +136,6 @@ export function financeFormMarkup(
       )
       .join('')}</select></label>`,
     `<p class="mm-note">${escape(c.currencyNote)}</p>`,
-    amountField(
-      'assets',
-      `${c.assets.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`,
-      draft.assets,
-    ),
-    returnPicker(returnChoice, draft.returnPct, c.returnPct, language),
     numberField(
       'inflation',
       c.inflation,
@@ -128,24 +144,18 @@ export function financeFormMarkup(
       String(MAX_FINANCE_RATE_PCT),
       '0',
     ),
-    amountField(
-      'annualSpending',
-      `${c.annualSpending} (${draft.currency})`,
-      draft.annualSpending,
-    ),
     `<label class="mm-toggle"><input type="checkbox" name="splitEnabled" ${draft.splitEnabled ? 'checked' : ''}><span>${escape(c.spendingBreakdown)}</span></label>`,
-    spendingBreakdown,
-    amountField(
-      'annualLaborIncome',
-      `${c.laborIncome} (${draft.currency})`,
-      draft.annualLaborIncome,
-    ),
-    `<p class="mm-note mm-labor-note">${escape(c.laborFlowNote)}</p>`,
+    draft.splitEnabled
+      ? [
+          `<p class="mm-note">${escape(language === 'ja' ? '内訳の合計が年間支出として試算されます。無効にすると保存済みの年間支出に戻ります。' : 'The category sum is used as annual spending. Turning this off restores the saved annual amount.')}</p>`,
+          spendingBreakdown,
+        ].join('')
+      : '',
     incomeDetails,
     advancedDetails,
     debts,
     parentEvents,
-    `<div data-finance-preview>${financePreview}</div></section>`,
+    '</details></section>',
   ].join('');
 }
 

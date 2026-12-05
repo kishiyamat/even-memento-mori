@@ -342,6 +342,25 @@ body {
   padding: 0.8rem 0.85rem 0.2rem;
   font-size: 1.05rem;
 }
+.mm-spending-indicator {
+  margin: 0.7rem 0.85rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.mm-money > .mm-finance-details {
+  margin-inline: 0.85rem;
+}
+.mm-finance-details > summary {
+  gap: 0.45rem;
+}
+.mm-finance-details > summary > span {
+  min-width: 0;
+  flex: 1;
+}
+.mm-finance-details > summary > small {
+  white-space: nowrap;
+  font-size: 0.73rem !important;
+}
 .mm-money select,
 .mm-phone select[name='peopleFrequency'] {
   min-height: 2.6rem;

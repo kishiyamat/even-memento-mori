@@ -8,7 +8,7 @@ Memento Moriは、『DIE WITH ZERO』を着想源に、大切な人と過ごす�
 
 Memento Mori helps you reflect on time with loved ones, work, and money. Add each person by their initials, age, frequency (including daily), and relationship to estimate how many weeks you’ll spend together. The phone and glasses support English and Japanese. The planning horizon uses Japan’s 2024 life expectancy at birth for both sexes. To estimate future balances, enter your assets, expected annual after-tax return, annual inflation, plus your annual after-tax pay and spending. The app starts with the currency for your device’s country or region and shows balances in today’s value in the currency you choose.
 
-年間支出は金額だけで試算でき、必要なら暮らすため・自分のため・人のための内訳を入力できます。年金は受給開始年齢と年間手取り額を指定します。給与の終了と年金の開始は別々に設定でき、保存前に年ごとの収支と資産推移を確認できます。 [資産シミュレーションの調査](docs/finance-research.md)
+「お金」では、現在の金融資産、年間支出、税引後リターンをもとに概算と資産推移を表示します。手取り給与は必要に応じて入力できます。「詳細設定」で年金、ローン、単発支出、インフレ率などを設定でき、折りたたんでも入力内容は試算に反映されます。「試算の内訳」「年ごとの試算」は保存前に確認できます。 [資産シミュレーションの調査](docs/finance-research.md)
 
 Enter an annual spending total and optionally break it down by purpose. Enter pension separately with its starting age and annual take-home amount. Preview annual cash flow and the asset forecast before saving.
 
