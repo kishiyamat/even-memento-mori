@@ -4,6 +4,9 @@ import { createGlasses } from './glasses';
 import { mountPhone } from './phone';
 import { defaultLanguage, loadSettings, saveSettings } from './settings';
 import type { Settings } from './settings';
+import { trackVisualViewport } from './viewport';
+
+trackVisualViewport();
 
 const messages = {
   en: {

@@ -25,6 +25,7 @@ import { DEFAULT_STARTING_AGE } from './settings';
 import { currencyChoices, defaultCurrency, isCurrencyCode } from './currency';
 import './phone.css';
 import { formatAmountDraft, parseAmountDraft } from './amount';
+import { attachAmountMasks } from './amount-mask';
 import { openAgePicker } from './age-picker';
 import { copy, type Copy } from './phone-copy';
 import { financePreviewMarkup } from './phone-finance-preview';
@@ -136,8 +137,11 @@ export function mountPhone(
       : null;
   const open = new Set<string>(options.settings?.finance ? [] : ['finance']);
   open.add('people');
+  let destroyAmountMasks: (() => void) | null = null;
   const t = () => copy[language];
   function render(restoreScroll = false) {
+    destroyAmountMasks?.();
+    destroyAmountMasks = null;
     const scrollTop = window.scrollY;
     const c = t();
     document.documentElement.lang = language;
@@ -180,6 +184,10 @@ export function mountPhone(
         ),
       );
     const form = root.querySelector('form')!;
+    destroyAmountMasks = attachAmountMasks(
+      form.querySelectorAll<HTMLInputElement>('[data-amount]'),
+      () => collect(form),
+    );
     form.addEventListener('click', (event) => {
       const trigger = (event.target as HTMLElement).closest<HTMLButtonElement>(
         '[data-age-field]',
@@ -207,6 +215,7 @@ export function mountPhone(
     });
     form.addEventListener('input', () => {
       collect(form);
+      if (document.activeElement?.matches('[data-amount]')) return;
       const preview = root.querySelector<HTMLElement>('[data-finance-preview]');
       if (preview) preview.innerHTML = previewMarkup();
     });
@@ -221,8 +230,11 @@ export function mountPhone(
         collect(form);
       }
       if (input.matches('[data-amount]')) {
-        input.value = formatAmountDraft(input.value);
         collect(form);
+        const preview = root.querySelector<HTMLElement>(
+          '[data-finance-preview]',
+        );
+        if (preview) preview.innerHTML = previewMarkup();
       }
     });
     root
@@ -238,8 +250,12 @@ export function mountPhone(
       );
     form.addEventListener('change', (event) => {
       collect(form);
-      const preview = root.querySelector<HTMLElement>('[data-finance-preview]');
-      if (preview) preview.innerHTML = previewMarkup();
+      if (!document.activeElement?.matches('[data-amount]')) {
+        const preview = root.querySelector<HTMLElement>(
+          '[data-finance-preview]',
+        );
+        if (preview) preview.innerHTML = previewMarkup();
+      }
       if (
         event.target instanceof HTMLSelectElement &&
         event.target.name === 'currency'

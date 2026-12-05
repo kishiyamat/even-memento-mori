@@ -19,5 +19,9 @@ export function formatAmountDraft(value: string): string {
   if (parsed === null) return value;
   const sign = /^[+-]/.test(parsed) ? parsed[0] : '';
   const digits = sign ? parsed.slice(1) : parsed;
-  return `${sign}${digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
+  const grouped = new Intl.NumberFormat('en-US', {
+    useGrouping: true,
+    maximumFractionDigits: 0,
+  }).format(BigInt(digits));
+  return `${sign}${grouped}`;
 }

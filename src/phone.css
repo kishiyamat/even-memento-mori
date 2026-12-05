@@ -16,7 +16,11 @@ body {
   --accent: #5b6245;
   width: min(100%, 38rem);
   margin: 0 auto;
-  padding: 1.1rem 1rem calc(3rem + env(safe-area-inset-bottom, 0px));
+  padding: 1.1rem 1rem
+    calc(
+      3rem + env(safe-area-inset-bottom, 0px) +
+        var(--keyboard-obscured-height, 0px)
+    );
   color: #282923;
   color-scheme: light;
   font:
@@ -528,10 +532,6 @@ body {
 .mm-table-wrap {
   max-height: 16rem;
   overflow: auto;
-}
-.mm-phone .mm-finance-preview__table-wrap {
-  max-height: none;
-  overflow: visible;
 }
 .mm-table-wrap table {
   width: 100%;
