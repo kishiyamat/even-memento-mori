@@ -1,0 +1,321 @@
+import { LIFE_DATA_YEAR, LIFE_EXPECTANCY } from './projection';
+import type { Language, PeopleFrequency } from './settings';
+
+export type Copy = {
+  title: string;
+  language: string;
+  people: string;
+  work: string;
+  money: string;
+  hoursWeek: string;
+  endAge: string;
+  birth: string;
+  profile: string;
+  time: string;
+  finance: string;
+  assets: string;
+  returnPct: string;
+  inflation: string;
+  ageBand: string;
+  fromAge: string;
+  inflow: string;
+  outflow: string;
+  addBand: string;
+  remove: string;
+  save: string;
+  saved: string;
+  invalid: string;
+  failed: string;
+  details: string;
+  expectancy: string;
+  source: string;
+  endBalance: string;
+  shortfall: string;
+  trajectory: string;
+  age: string;
+  balance: string;
+  peopleHours: string;
+  peopleWeeks: string;
+  peopleUnset: string;
+  peopleFrequencyLabel: string;
+  peopleFrequencyHint: string;
+  legacyFrequencyHint: string;
+  frequencyNames: Record<PeopleFrequency | '', string>;
+  workHours: string;
+  annual: string;
+  optional: string;
+  periodEnded: string;
+  currentAssets: string;
+  ageSummary: string;
+  provisionalAge: string;
+  startingAge: string;
+  netFlow: string;
+  returnReview: string;
+  signedHint: string;
+  currency: string;
+  currencyNote: string;
+  parentSection: string;
+  inheritance: string;
+  eventAge: string;
+  eventAgeHint: string;
+  inheritanceHint: string;
+  excludedInheritance: string;
+  baseline: string;
+  withInheritance: string;
+  inheritanceAmountLabel: string;
+  balanceHeader: string;
+  finalBalance: string;
+  invalidInheritanceEvent: string;
+  addSpending: string;
+  recipient: string;
+  whatPay: string;
+  selfFundedHint: string;
+  recipientHint: string;
+  invalidSpending: string;
+  initials: string;
+  relationship: string;
+  personAge: string;
+  addLovedOne: string;
+  relationNames: Record<string, string>;
+  personAdvanced: string;
+  meanAge: string;
+  deviation: string;
+  lifespanMean: string;
+  personValidation: string;
+  expectedWeeks: string;
+  range: string;
+  sharedFrequency: string;
+  livesSource: string;
+};
+export const copy: Record<Language, Copy> = {
+  ja: {
+    title: 'これから',
+    language: '表示言語',
+    people: '大切な人',
+    work: '仕事',
+    money: 'お金',
+    hoursWeek: '週あたりの時間',
+    endAge: '仕事を終える年齢',
+    birth: '生年月日',
+    profile: 'あなた',
+    time: '時間の設定',
+    finance: 'お金の設定',
+    assets: '現在の金融資産',
+    returnPct: '税引後の期待リターン（年率・%）',
+    inflation: 'インフレ率（年率・%）',
+    ageBand: '年齢ごとの年間収支（現在の円）',
+    fromAge: '開始年齢',
+    inflow: '入金',
+    outflow: '出金',
+    addBand: '年齢帯を追加',
+    remove: '削除',
+    save: '設定を保存',
+    saved: '保存しました。',
+    invalid:
+      '金融資産と税引後リターンを入力してください。時間・年齢帯の値も確認してください。',
+    failed:
+      '保存できませんでした。保存済みの設定を使っています。もう一度お試しください。',
+    details: '前提と計算',
+    expectancy: `出生時の平均寿命 ${LIFE_EXPECTANCY} 年を共通の基準年齢として使います（日本・男女計・${LIFE_DATA_YEAR}年）。個人の死亡日の予測ではありません。`,
+    source: '出典',
+    endBalance: '基準日時点',
+    shortfall: '資産不足の可能性がある年齢',
+    trajectory: '資産推移を見る',
+    age: '年齢',
+    balance: '資産額（現在の円）',
+    peopleHours: '基準日まで',
+    peopleWeeks: '基準日まで',
+    peopleFrequencyHint:
+      '普段の頻度から、基準日までに一緒に過ごせる週数を見積もります。',
+    peopleUnset: '未設定',
+    peopleFrequencyLabel: '一緒に過ごす頻度',
+    legacyFrequencyHint:
+      '以前の時間設定を「毎週」として扱っています。保存するとこの頻度に更新されます。',
+    frequencyNames: {
+      '': '未設定',
+      weekly: '毎週',
+      biweekly: '2週間に1回',
+      monthly: '月1回',
+      quarterly: '3か月に1回',
+      annually: '年1回',
+      none: '予定なし',
+    },
+    workHours: '残りの勤務時間',
+    annual: '年',
+    optional: '任意',
+    periodEnded: '試算期間終了',
+    currentAssets: '現在の資産',
+    ageSummary: '歳',
+    provisionalAge: '初期値は仮の年齢です。ご自身の年齢に変更してください。',
+    startingAge: '年齢',
+    netFlow: '年間の差し引き',
+    returnReview:
+      '税引後リターンを入力してください。以前の試算はこの前提を確認するまで表示しません。',
+    signedHint: '＋ 入金 / − 出金',
+    currency: '通貨',
+    currencyNote:
+      '通貨を変えると単位表示だけが変わります。金額は換算されません。',
+    parentSection: '大切な人への支出と相続',
+    inheritance: '受け取る相続額（手取り見込み）',
+    eventAge: 'あなたの年齢',
+    eventAgeHint:
+      'いまの年齢は今日として計算します。予定は今日から基準年齢までを対象にします。',
+    inheritanceHint:
+      '親御さん自身が使う予定のお金も考慮し、受け取る手取り額を入力します。',
+    excludedInheritance: '相続を含まない試算',
+    baseline: '相続なし',
+    withInheritance: '相続あり',
+    inheritanceAmountLabel: '手取り額',
+    balanceHeader: '資産額',
+    finalBalance: '基準年齢時点の資産',
+    invalidInheritanceEvent:
+      '相続は、年齢（0〜120）と正の金額を両方入力するか、両方空欄にしてください。',
+    addSpending: '支出予定を追加',
+    recipient: '支出先',
+    whatPay: '負担額',
+    selfFundedHint:
+      '支出は相続と切り離して、ご自身のお金で負担する予定額を入力してください。名前は入力不要です。上司・部下など、あなたにとって大切な人も選べます。',
+    recipientHint: '友人・大切な人には、上司や部下なども含まれます。',
+    invalidSpending:
+      '各支出予定に支出先、年齢（0〜120）、正の金額を入力してください。',
+    initials: 'イニシャル',
+    relationship: '関係',
+    personAge: '現在の年齢',
+    addLovedOne: '大切な人を追加',
+    relationNames: {
+      parent: '親',
+      child: '子',
+      partner: 'パートナー',
+      friend: '友人',
+      family: '家族',
+      colleague: '同僚',
+      other: 'その他',
+    },
+    personAdvanced: '寿命の前提を調整',
+    meanAge: '平均寿命（歳）',
+    deviation: '標準偏差（年）',
+    lifespanMean: '想定寿命の平均（歳）',
+    personValidation:
+      '各行にイニシャル・関係・年齢を入力してください。イニシャルは英字3文字までです。',
+    expectedWeeks: '一緒に過ごせる見込み',
+    range: '約68%の範囲',
+    sharedFrequency: '頻度は全員に共通です。',
+    livesSource: '日本の生命表データを基準にした概算です。',
+  },
+  en: {
+    title: 'Looking ahead',
+    language: 'Language',
+    people: 'Loved ones',
+    work: 'Work',
+    money: 'Money',
+    hoursWeek: 'Hours per week',
+    endAge: 'Age to finish work',
+    birth: 'Date of birth',
+    profile: 'Profile',
+    time: 'Time settings',
+    finance: 'Money settings',
+    assets: 'Current financial assets',
+    returnPct: 'Expected after-tax return (annual, %)',
+    inflation: 'Inflation (annual, %)',
+    ageBand: 'Annual cash flow by age (today’s JPY)',
+    fromAge: 'Starting age',
+    inflow: 'Inflow',
+    outflow: 'Outflow',
+    addBand: 'Add age band',
+    remove: 'Remove',
+    save: 'Save settings',
+    saved: 'Saved.',
+    invalid:
+      'Enter financial assets and an after-tax return. Also check time and age-band values.',
+    failed:
+      'Could not save. Your last saved settings remain in use. Please try again.',
+    details: 'Assumptions and calculation',
+    expectancy: `Life expectancy at birth, ${LIFE_EXPECTANCY} years, is the shared benchmark age (Japan, both sexes, ${LIFE_DATA_YEAR}). It is not an individual death prediction.`,
+    source: 'Source',
+    endBalance: 'At benchmark',
+    shortfall: 'Potential shortfall age',
+    trajectory: 'View asset trajectory',
+    age: 'Age',
+    balance: 'Assets (today’s JPY)',
+    peopleHours: 'To benchmark',
+    peopleWeeks: 'To benchmark',
+    peopleFrequencyHint:
+      'Estimates the weeks you’ll spend together at this frequency.',
+    peopleUnset: 'Not set',
+    peopleFrequencyLabel: 'How often you spend time together',
+    legacyFrequencyHint:
+      'Your previous hours setting is treated as weekly. Saving updates it to this frequency.',
+    frequencyNames: {
+      '': 'Not set',
+      weekly: 'Weekly',
+      biweekly: 'Every 2 weeks',
+      monthly: 'Monthly',
+      quarterly: 'Every 3 months',
+      annually: 'Annually',
+      none: 'No plans',
+    },
+    workHours: 'Remaining work',
+    annual: 'yr',
+    optional: 'Optional',
+    periodEnded: 'Projection period ended',
+    currentAssets: 'Current assets',
+    ageSummary: ' years old',
+    provisionalAge:
+      'The starting age is a provisional default. Change it to your age.',
+    startingAge: 'Your age',
+    netFlow: 'Annual net cash flow',
+    returnReview:
+      'Enter an after-tax return. The prior projection stays hidden until this assumption is reviewed.',
+    signedHint: '+ deposits / − withdrawals',
+    currency: 'Currency',
+    currencyNote:
+      'Changing currency only changes the unit label; amounts are not converted.',
+    parentSection: 'Spending for loved ones and inheritance',
+    inheritance: 'Estimated net inheritance received',
+    eventAge: 'Your age',
+    eventAgeHint:
+      'Your current age means today. The estimate covers events from today through the benchmark age.',
+    inheritanceHint:
+      'Estimate what you would receive after allowing for your parent’s own planned spending.',
+    excludedInheritance: 'Estimate excludes inheritance',
+    baseline: 'Without inheritance',
+    withInheritance: 'With inheritance',
+    inheritanceAmountLabel: 'Net amount received',
+    balanceHeader: 'Balance',
+    finalBalance: 'Assets at benchmark age',
+    invalidInheritanceEvent:
+      'For inheritance, enter both an age (0–120) and a positive amount, or leave both blank.',
+    addSpending: 'Add planned spending',
+    recipient: 'Recipient',
+    whatPay: 'Amount you’ll pay',
+    selfFundedHint:
+      'Set each amount freely, independent of inheritance. Enter only what you plan to pay from your own money. No names needed.',
+    recipientHint:
+      'Friends & people who matter includes a boss, supervisor, or direct report.',
+    invalidSpending:
+      'For every spending row, choose a recipient and enter an age (0–120) and a positive amount.',
+    initials: 'Initials',
+    relationship: 'Relationship',
+    personAge: 'Current age',
+    addLovedOne: 'Add a loved one',
+    relationNames: {
+      parent: 'Parent',
+      child: 'Child',
+      partner: 'Partner',
+      friend: 'Friend',
+      family: 'Family',
+      colleague: 'Colleague',
+      other: 'Other',
+    },
+    personAdvanced: 'Adjust lifespan assumptions',
+    meanAge: 'Mean lifespan (years)',
+    deviation: 'Standard deviation (years)',
+    lifespanMean: 'Mean assumed lifespan (years)',
+    personValidation:
+      'Complete initials, relationship, and age for each row. Use up to 3 letters.',
+    expectedWeeks: 'Estimated weeks together',
+    range: 'Approx. 68% range',
+    sharedFrequency: 'Frequency is shared across everyone.',
+    livesSource: 'Estimates use Japanese life table data as a reference.',
+  },
+};

@@ -1,18 +1,10 @@
-import {
-  calculateProjection,
-  LIFE_DATA_YEAR,
-  LIFE_EXPECTANCY,
-  LIFE_SOURCE_URL,
-} from './projection';
+import { calculateProjection, LIFE_SOURCE_URL } from './projection';
 import {
   MAX_FINANCE_RATE_PCT,
-  MAX_FINANCE_YEN,
   MAX_PROJECTION_AGE,
   MIN_FINANCE_RATE_PCT,
-  type FinanceSettings,
   SPENDING_RECIPIENTS,
   type SpendingRecipient,
-  type PlannedSpending,
   getPlannedSpending,
 } from './finance';
 import {
@@ -22,379 +14,31 @@ import {
   type Language,
   type PeopleFrequency,
   type Settings,
-  type LovedOne,
 } from './settings';
 import { getLifeTableDefaults } from './life-table';
-import {
-  getLovedOneAssumptions,
-  LOVED_ONE_RELATIONS,
-  normalizeInitials,
-} from './loved-ones';
+import { LOVED_ONE_RELATIONS } from './loved-ones';
 import { ageFromBirthDate, birthDateForAge, isBirthDate } from './calendar';
 import { DEFAULT_STARTING_AGE } from './settings';
-import {
-  compactCurrency,
-  currencyChoices,
-  defaultCurrency,
-  formatCurrency,
-  isCurrencyCode,
-} from './currency';
+import { currencyChoices, defaultCurrency, isCurrencyCode } from './currency';
 import './phone.css';
 import { formatAmountDraft, parseAmountDraft } from './amount';
 import { openAgePicker } from './age-picker';
-
-type Copy = {
-  title: string;
-  language: string;
-  people: string;
-  work: string;
-  money: string;
-  hoursWeek: string;
-  endAge: string;
-  birth: string;
-  profile: string;
-  time: string;
-  finance: string;
-  assets: string;
-  returnPct: string;
-  inflation: string;
-  ageBand: string;
-  fromAge: string;
-  inflow: string;
-  outflow: string;
-  addBand: string;
-  remove: string;
-  save: string;
-  saved: string;
-  invalid: string;
-  failed: string;
-  details: string;
-  expectancy: string;
-  source: string;
-  endBalance: string;
-  shortfall: string;
-  trajectory: string;
-  age: string;
-  balance: string;
-  peopleHours: string;
-  peopleWeeks: string;
-  peopleUnset: string;
-  peopleFrequencyLabel: string;
-  peopleFrequencyHint: string;
-  legacyFrequencyHint: string;
-  frequencyNames: Record<PeopleFrequency | '', string>;
-  workHours: string;
-  annual: string;
-  optional: string;
-  periodEnded: string;
-  currentAssets: string;
-  ageSummary: string;
-  provisionalAge: string;
-  startingAge: string;
-  netFlow: string;
-  returnReview: string;
-  signedHint: string;
-  currency: string;
-  currencyNote: string;
-  parentSection: string;
-  inheritance: string;
-  eventAge: string;
-  eventAgeHint: string;
-  inheritanceHint: string;
-  excludedInheritance: string;
-  baseline: string;
-  withInheritance: string;
-  inheritanceAmountLabel: string;
-  balanceHeader: string;
-  finalBalance: string;
-  invalidInheritanceEvent: string;
-  addSpending: string;
-  recipient: string;
-  whatPay: string;
-  selfFundedHint: string;
-  recipientHint: string;
-  invalidSpending: string;
-  initials: string;
-  relationship: string;
-  personAge: string;
-  addLovedOne: string;
-  relationNames: Record<string, string>;
-  personAdvanced: string;
-  meanAge: string;
-  deviation: string;
-  lifespanMean: string;
-  personValidation: string;
-  expectedWeeks: string;
-  range: string;
-  sharedFrequency: string;
-  livesSource: string;
-};
-const copy: Record<Language, Copy> = {
-  ja: {
-    title: 'これから',
-    language: '表示言語',
-    people: '大切な人',
-    work: '仕事',
-    money: 'お金',
-    hoursWeek: '週あたりの時間',
-    endAge: '仕事を終える年齢',
-    birth: '生年月日',
-    profile: 'あなた',
-    time: '時間の設定',
-    finance: 'お金の設定',
-    assets: '現在の金融資産',
-    returnPct: '税引後の期待リターン（年率・%）',
-    inflation: 'インフレ率（年率・%）',
-    ageBand: '年齢ごとの年間収支（現在の円）',
-    fromAge: '開始年齢',
-    inflow: '入金',
-    outflow: '出金',
-    addBand: '年齢帯を追加',
-    remove: '削除',
-    save: '設定を保存',
-    saved: '保存しました。',
-    invalid:
-      '金融資産と税引後リターンを入力してください。時間・年齢帯の値も確認してください。',
-    failed:
-      '保存できませんでした。保存済みの設定を使っています。もう一度お試しください。',
-    details: '前提と計算',
-    expectancy: `出生時の平均寿命 ${LIFE_EXPECTANCY} 年を共通の基準年齢として使います（日本・男女計・${LIFE_DATA_YEAR}年）。個人の死亡日の予測ではありません。`,
-    source: '出典',
-    endBalance: '基準日時点',
-    shortfall: '資産不足の可能性がある年齢',
-    trajectory: '資産推移を見る',
-    age: '年齢',
-    balance: '資産額（現在の円）',
-    peopleHours: '基準日まで',
-    peopleWeeks: '基準日まで',
-    peopleFrequencyHint:
-      '普段の頻度から、基準日までに一緒に過ごせる週数を見積もります。',
-    peopleUnset: '未設定',
-    peopleFrequencyLabel: '一緒に過ごす頻度',
-    legacyFrequencyHint:
-      '以前の時間設定を「毎週」として扱っています。保存するとこの頻度に更新されます。',
-    frequencyNames: {
-      '': '未設定',
-      weekly: '毎週',
-      biweekly: '2週間に1回',
-      monthly: '月1回',
-      quarterly: '3か月に1回',
-      annually: '年1回',
-      none: '予定なし',
-    },
-    workHours: '残りの勤務時間',
-    annual: '年',
-    optional: '任意',
-    periodEnded: '試算期間終了',
-    currentAssets: '現在の資産',
-    ageSummary: '歳',
-    provisionalAge: '初期値は仮の年齢です。ご自身の年齢に変更してください。',
-    startingAge: '年齢',
-    netFlow: '年間の差し引き',
-    returnReview:
-      '税引後リターンを入力してください。以前の試算はこの前提を確認するまで表示しません。',
-    signedHint: '＋ 入金 / − 出金',
-    currency: '通貨',
-    currencyNote:
-      '通貨を変えると単位表示だけが変わります。金額は換算されません。',
-    parentSection: '大切な人への支出と相続',
-    inheritance: '受け取る相続額（手取り見込み）',
-    eventAge: 'あなたの年齢',
-    eventAgeHint:
-      'いまの年齢は今日として計算します。予定は今日から基準年齢までを対象にします。',
-    inheritanceHint:
-      '親御さん自身が使う予定のお金も考慮し、受け取る手取り額を入力します。',
-    excludedInheritance: '相続を含まない試算',
-    baseline: '相続なし',
-    withInheritance: '相続あり',
-    inheritanceAmountLabel: '手取り額',
-    balanceHeader: '資産額',
-    finalBalance: '基準年齢時点の資産',
-    invalidInheritanceEvent:
-      '相続は、年齢（0〜120）と正の金額を両方入力するか、両方空欄にしてください。',
-    addSpending: '支出予定を追加',
-    recipient: '支出先',
-    whatPay: '負担額',
-    selfFundedHint:
-      '支出は相続と切り離して、ご自身のお金で負担する予定額を入力してください。名前は入力不要です。上司・部下など、あなたにとって大切な人も選べます。',
-    recipientHint: '友人・大切な人には、上司や部下なども含まれます。',
-    invalidSpending:
-      '各支出予定に支出先、年齢（0〜120）、正の金額を入力してください。',
-    initials: 'イニシャル',
-    relationship: '関係',
-    personAge: '現在の年齢',
-    addLovedOne: '大切な人を追加',
-    relationNames: {
-      parent: '親',
-      child: '子',
-      partner: 'パートナー',
-      friend: '友人',
-      family: '家族',
-      colleague: '同僚',
-      other: 'その他',
-    },
-    personAdvanced: '寿命の前提を調整',
-    meanAge: '平均寿命（歳）',
-    deviation: '標準偏差（年）',
-    lifespanMean: '想定寿命の平均（歳）',
-    personValidation:
-      '各行にイニシャル・関係・年齢を入力してください。イニシャルは英字3文字までです。',
-    expectedWeeks: '一緒に過ごせる見込み',
-    range: '約68%の範囲',
-    sharedFrequency: '頻度は全員に共通です。',
-    livesSource: '日本の生命表データを基準にした概算です。',
-  },
-  en: {
-    title: 'Looking ahead',
-    language: 'Language',
-    people: 'Loved ones',
-    work: 'Work',
-    money: 'Money',
-    hoursWeek: 'Hours per week',
-    endAge: 'Age to finish work',
-    birth: 'Date of birth',
-    profile: 'Profile',
-    time: 'Time settings',
-    finance: 'Money settings',
-    assets: 'Current financial assets',
-    returnPct: 'Expected after-tax return (annual, %)',
-    inflation: 'Inflation (annual, %)',
-    ageBand: 'Annual cash flow by age (today’s JPY)',
-    fromAge: 'Starting age',
-    inflow: 'Inflow',
-    outflow: 'Outflow',
-    addBand: 'Add age band',
-    remove: 'Remove',
-    save: 'Save settings',
-    saved: 'Saved.',
-    invalid:
-      'Enter financial assets and an after-tax return. Also check time and age-band values.',
-    failed:
-      'Could not save. Your last saved settings remain in use. Please try again.',
-    details: 'Assumptions and calculation',
-    expectancy: `Life expectancy at birth, ${LIFE_EXPECTANCY} years, is the shared benchmark age (Japan, both sexes, ${LIFE_DATA_YEAR}). It is not an individual death prediction.`,
-    source: 'Source',
-    endBalance: 'At benchmark',
-    shortfall: 'Potential shortfall age',
-    trajectory: 'View asset trajectory',
-    age: 'Age',
-    balance: 'Assets (today’s JPY)',
-    peopleHours: 'To benchmark',
-    peopleWeeks: 'To benchmark',
-    peopleFrequencyHint:
-      'Estimates the weeks you’ll spend together at this frequency.',
-    peopleUnset: 'Not set',
-    peopleFrequencyLabel: 'How often you spend time together',
-    legacyFrequencyHint:
-      'Your previous hours setting is treated as weekly. Saving updates it to this frequency.',
-    frequencyNames: {
-      '': 'Not set',
-      weekly: 'Weekly',
-      biweekly: 'Every 2 weeks',
-      monthly: 'Monthly',
-      quarterly: 'Every 3 months',
-      annually: 'Annually',
-      none: 'No plans',
-    },
-    workHours: 'Remaining work',
-    annual: 'yr',
-    optional: 'Optional',
-    periodEnded: 'Projection period ended',
-    currentAssets: 'Current assets',
-    ageSummary: ' years old',
-    provisionalAge:
-      'The starting age is a provisional default. Change it to your age.',
-    startingAge: 'Your age',
-    netFlow: 'Annual net cash flow',
-    returnReview:
-      'Enter an after-tax return. The prior projection stays hidden until this assumption is reviewed.',
-    signedHint: '+ deposits / − withdrawals',
-    currency: 'Currency',
-    currencyNote:
-      'Changing currency only changes the unit label; amounts are not converted.',
-    parentSection: 'Spending for loved ones and inheritance',
-    inheritance: 'Estimated net inheritance received',
-    eventAge: 'Your age',
-    eventAgeHint:
-      'Your current age means today. The estimate covers events from today through the benchmark age.',
-    inheritanceHint:
-      'Estimate what you would receive after allowing for your parent’s own planned spending.',
-    excludedInheritance: 'Estimate excludes inheritance',
-    baseline: 'Without inheritance',
-    withInheritance: 'With inheritance',
-    inheritanceAmountLabel: 'Net amount received',
-    balanceHeader: 'Balance',
-    finalBalance: 'Assets at benchmark age',
-    invalidInheritanceEvent:
-      'For inheritance, enter both an age (0–120) and a positive amount, or leave both blank.',
-    addSpending: 'Add planned spending',
-    recipient: 'Recipient',
-    whatPay: 'Amount you’ll pay',
-    selfFundedHint:
-      'Set each amount freely, independent of inheritance. Enter only what you plan to pay from your own money. No names needed.',
-    recipientHint:
-      'Friends & people who matter includes a boss, supervisor, or direct report.',
-    invalidSpending:
-      'For every spending row, choose a recipient and enter an age (0–120) and a positive amount.',
-    initials: 'Initials',
-    relationship: 'Relationship',
-    personAge: 'Current age',
-    addLovedOne: 'Add a loved one',
-    relationNames: {
-      parent: 'Parent',
-      child: 'Child',
-      partner: 'Partner',
-      friend: 'Friend',
-      family: 'Family',
-      colleague: 'Colleague',
-      other: 'Other',
-    },
-    personAdvanced: 'Adjust lifespan assumptions',
-    meanAge: 'Mean lifespan (years)',
-    deviation: 'Standard deviation (years)',
-    lifespanMean: 'Mean assumed lifespan (years)',
-    personValidation:
-      'Complete initials, relationship, and age for each row. Use up to 3 letters.',
-    expectedWeeks: 'Estimated weeks together',
-    range: 'Approx. 68% range',
-    sharedFrequency: 'Frequency is shared across everyone.',
-    livesSource: 'Estimates use Japanese life table data as a reference.',
-  },
-};
-type DraftBand = {
-  fromAge: string;
-  annualInflow: string;
-  annualOutflow: string;
-};
-type Draft = {
-  age: string;
-  peopleFrequency: string;
-  workHours: string;
-  workEndAge: string;
-  assets: string;
-  returnPct: string;
-  inflation: string;
-  netFlow: string;
-  bands: DraftBand[];
-  currency: string;
-  spending: {
-    recipient: SpendingRecipient | '';
-    age: string;
-    amount: string;
-  }[];
-  inheritanceAge: string;
-  inheritanceAmount: string;
-  lovedOnes: {
-    initials: string;
-    relationship: string;
-    age: string;
-    meanAge: string;
-    standardDeviation: string;
-    sourceAge: number | null;
-    sourceAgeDate: string | null;
-    displayedAge: string;
-  }[];
-};
+import { copy, type Copy } from './phone-copy';
+import {
+  cardsMarkup,
+  lovedProjectionMarkup,
+  financeResult,
+  escape,
+} from './phone-summary';
+import {
+  type Draft,
+  type DraftBand,
+  lovedOneDraft,
+  parseDraft,
+  nullable,
+  validTimeDraft,
+  invalidTimeField,
+} from './phone-draft';
 
 export function mountPhone(
   root: HTMLElement,
@@ -711,77 +355,16 @@ export function mountPhone(
   }
   async function submit(form: HTMLFormElement) {
     collect(form);
-    const assetValue = parseAmountDraft(draft.assets);
-    const netValue =
-      draft.netFlow.trim() === '' ? '0' : parseAmountDraft(draft.netFlow);
-    const bandValues = draft.bands.map((b) => parseAmountDraft(b.annualInflow));
-    const legacyBands = draft.bands.map((b, i) => {
-      const netBand = Number(bandValues[i]);
-      return {
-        fromAge: Number(b.fromAge),
-        annualInflow: Math.max(netBand, 0),
-        annualOutflow: Math.max(-netBand, 0),
-      };
-    });
-    const net = Number(netValue);
-    const spending = draft.spending.map((row) => parseSpending(row));
-    const invalidLovedOne = draft.lovedOnes.findIndex(lovedOneInvalidField);
-    const invalidPersonField = lovedOneInvalidField(
-      draft.lovedOnes[invalidLovedOne],
-    );
-    const lovedOnes: LovedOne[] = draft.lovedOnes
-      .filter((p) => p.initials.trim() || p.relationship || p.age.trim())
-      .map((p) => {
-        const normalized = normalizeInitials(p.initials) ?? '';
-        const editedAge = p.age !== p.displayedAge;
-        const age = editedAge ? Number(p.age) : (p.sourceAge ?? Number(p.age));
-        return {
-          initials: normalized,
-          relationship: p.relationship as LovedOne['relationship'],
-          age,
-          ageDate:
-            !editedAge && p.sourceAgeDate ? p.sourceAgeDate : options.today(),
-          ...(p.meanAge.trim() ? { meanAge: Number(p.meanAge) } : {}),
-          ...(p.standardDeviation.trim()
-            ? { standardDeviation: Number(p.standardDeviation) }
-            : {}),
-        };
-      });
-    const inheritance = parseOptionalEvent(
-      draft.inheritanceAge,
-      draft.inheritanceAmount,
-    );
-    const finance: FinanceSettings = {
-      assets: Number(assetValue),
-      annualReturnPct: Number(draft.returnPct),
-      inflationPct: Number(draft.inflation || 0),
-      bands: [
-        {
-          fromAge: 0,
-          annualInflow: Math.max(net, 0),
-          annualOutflow: Math.max(-net, 0),
-        },
-        ...legacyBands,
-      ],
-      ...(spending.length
-        ? {
-            spending: spending.filter(
-              (item): item is PlannedSpending =>
-                item !== undefined && item !== null,
-            ),
-          }
-        : {}),
-      ...(inheritance ? { inheritance } : {}),
-    };
-    const financeComplete =
-      assetValue !== null &&
-      draft.returnPct.trim() !== '' &&
-      returnChoice !== null &&
-      netValue !== null &&
-      bandValues.every((v) => v !== null) &&
-      spending.every((row) => row !== null) &&
-      inheritance !== null &&
-      draft.bands.every((b) => b.fromAge !== '' && b.annualInflow !== '');
+    const parsed = parseDraft(draft, returnChoice, options.today());
+    const {
+      invalidLovedOne,
+      invalidPersonField,
+      invalidSpendingRow,
+      lovedOnes,
+      inheritance,
+      finance,
+      financeComplete,
+    } = parsed;
     const birthDate =
       draft.age.trim() === ''
         ? null
@@ -810,7 +393,6 @@ export function mountPhone(
           )
         : null;
     if (!next || invalidPersonField) {
-      const invalidSpendingRow = spending.findIndex((row) => row === null);
       const invalidParent = invalidSpendingRow >= 0;
       const invalidInheritance = inheritance === null;
       message = invalidPersonField
@@ -947,69 +529,6 @@ export function mountPhone(
   window.addEventListener('pageshow', refresh);
 }
 
-function cardsMarkup(
-  p: ReturnType<typeof calculateProjection> | null,
-  fmt: Intl.NumberFormat,
-  c: Copy,
-  language: Language,
-  currency: string,
-  lovedOneCount = 0,
-) {
-  const ended = p?.remainingDays === 0;
-  const peopleValue = p?.peopleWeeks == null ? '—' : fmt.format(p.peopleWeeks);
-  const peopleContext =
-    p?.peopleWeeks == null
-      ? c.peopleUnset
-      : ended
-        ? c.periodEnded
-        : c.peopleWeeks;
-  return `<section class="mm-cards" aria-label="${c.title}">${card(c.people, lovedOneCount ? fmt.format(lovedOneCount) : peopleValue, lovedOneCount ? (language === 'ja' ? '人' : 'people') : p?.peopleWeeks == null ? '' : language === 'ja' ? '週' : 'weeks', lovedOneCount ? c.expectedWeeks : peopleContext)}${card(c.work, p?.workHours == null ? '—' : fmt.format(p.workHours), language === 'ja' ? '時間' : 'hours', ended ? c.periodEnded : c.workHours)}${card(c.money, p?.finance ? compactCurrency(p.finance.endBalance, language) : '—', `${currency} ${language === 'ja' ? '現在価値' : 'today'}`, p?.financeWithInheritance ? c.excludedInheritance : ended && p?.finance ? c.currentAssets : c.endBalance)}</section>`;
-}
-function lovedOneDraft(
-  person: LovedOne,
-  today: string,
-): Draft['lovedOnes'][number] {
-  const age = String(getLovedOneAssumptions(person, today).age);
-  return {
-    initials: person.initials,
-    relationship: person.relationship,
-    age,
-    displayedAge: age,
-    sourceAge: person.age,
-    sourceAgeDate: person.ageDate,
-    meanAge: person.meanAge?.toString() ?? '',
-    standardDeviation: person.standardDeviation?.toString() ?? '',
-  };
-}
-function lovedOneInvalidField(
-  person?: Draft['lovedOnes'][number],
-): string | null {
-  if (!person) return null;
-  if (!normalizeInitials(person.initials)) return 'personInitials';
-  if (!LOVED_ONE_RELATIONS.some((relation) => relation === person.relationship))
-    return 'personRelation';
-  const age =
-    person.age === person.displayedAge && person.sourceAge !== null
-      ? person.sourceAge
-      : Number(person.age);
-  if (
-    !person.age.trim() ||
-    !Number.isInteger(age) ||
-    age < 0 ||
-    age > MAX_PROJECTION_AGE
-  )
-    return 'personAge';
-  const mean = nullable(person.meanAge);
-  if (mean !== null && (!Number.isFinite(mean) || mean < age || mean > 150))
-    return 'personMean';
-  const deviation = nullable(person.standardDeviation);
-  if (
-    deviation !== null &&
-    (!Number.isFinite(deviation) || deviation < 0 || deviation > 50)
-  )
-    return 'personDeviation';
-  return null;
-}
 function lovedOneFields(
   person: Draft['lovedOnes'][number],
   i: number,
@@ -1032,28 +551,6 @@ function lovedOneFields(
       ).toFixed(2)
     : '';
   return `<article class="mm-loved-row"><div class="mm-loved-row__head"><strong>${escape(person.initials || c.people)}</strong><button type="button" class="mm-remove-loved" data-remove-loved="${i}">${escape(c.remove)}</button></div><label>${escape(c.initials)}<input name="personInitials-${i}" type="text" maxlength="12" autocomplete="off" value="${escape(person.initials)}" placeholder="K.T." aria-describedby="loved-hint-${i}"></label><small class="mm-note" id="loved-hint-${i}">${language === 'ja' ? '英字1〜3文字のイニシャルを使います。' : 'Use 1–3 letters for initials.'}</small><label>${escape(c.relationship)}<select name="personRelation-${i}"><option value="">${escape(c.peopleUnset)}</option>${relation}</select></label>${ageField(`personAge-${i}`, c.personAge, person.age, false, language)}<details class="mm-person-advanced" data-key="person-advanced-${i}" ${open.has(`person-advanced-${i}`) ? 'open' : ''}><summary>${escape(c.personAdvanced)}</summary>${`<label>${escape(c.lifespanMean)}<input name="personMean-${i}" type="number" inputmode="decimal" min="${person.age || 0}" max="150" step="any" value="${escape(person.meanAge)}" placeholder="${defaultMean}"></label>`}${`<label>${escape(c.deviation)}<input name="personDeviation-${i}" type="number" inputmode="decimal" min="0" max="50" step="any" value="${escape(person.standardDeviation)}" placeholder="${defaults?.standardDeviation ?? ''}"></label>`}<p class="mm-note">${language === 'ja' ? '空欄には年齢別の初期値が適用されます。' : 'Blank fields use defaults for the current age.'}</p></details></article>`;
-}
-function lovedProjectionMarkup(
-  p: ReturnType<typeof calculateProjection> | null,
-  c: Copy,
-  language: Language,
-  fmt: Intl.NumberFormat,
-  count: number,
-) {
-  if (!count) return '';
-  const projections = p?.lovedOnes ?? [];
-  return `<section class="mm-loved-results" aria-label="${escape(c.people)}">${projections
-    .map((person) => {
-      const hasRange =
-        person.lowWeeks !== null &&
-        person.highWeeks !== null &&
-        person.lowWeeks !== person.highWeeks;
-      return `<article><strong>${escape(person.initials)}</strong><span>${escape(c.relationNames[person.relationship] ?? person.relationship)}</span><b>${person.weeks == null ? '—' : fmt.format(person.weeks)} ${language === 'ja' ? '週' : 'weeks'}</b>${hasRange ? `<small>${escape(c.range)} ${fmt.format(person.lowWeeks!)}–${fmt.format(person.highWeeks!)} ${language === 'ja' ? '週' : 'weeks'}</small>` : ''}</article>`;
-    })
-    .join('')}</section>`;
-}
-function card(title: string, value: string, unit: string, subtitle: string) {
-  return `<article class="mm-card"><span>${escape(title)}</span><strong>${escape(value)}</strong><small class="mm-unit">${escape(unit)}</small><small class="mm-caption">${escape(subtitle)}</small></article>`;
 }
 function peopleFrequencyField(value: string, c: Copy) {
   const options = ['', ...PEOPLE_FREQUENCIES]
@@ -1150,17 +647,6 @@ function spendingFields(
         };
   return `<fieldset class="mm-event mm-spending-row"><legend>${language === 'ja' ? '支出予定' : 'Planned expense'}</legend><label>${escape(c.recipient)}<select name="recipient-${index}"><option value="">${language === 'ja' ? '選択してください' : 'Choose one'}</option>${SPENDING_RECIPIENTS.map((value) => `<option value="${value}" ${row.recipient === value ? 'selected' : ''}>${escape(destinations[value])}</option>`).join('')}</select></label>${ageField(`spendingAge-${index}`, c.eventAge, row.age, false, language)}${amountField(`spendingAmount-${index}`, `${c.whatPay} (${currency})`, row.amount)}<button type="button" data-remove-spending="${index}" aria-label="${escape(c.remove)}">${escape(c.remove)}</button></fieldset>`;
 }
-function parseSpending(
-  row: Draft['spending'][number],
-): PlannedSpending | null | undefined {
-  if (!row.recipient && !row.age.trim() && !row.amount.trim()) return undefined;
-  if (!SPENDING_RECIPIENTS.includes(row.recipient as SpendingRecipient))
-    return null;
-  const event = parseOptionalEvent(row.age, row.amount);
-  return event
-    ? { ...event, recipient: row.recipient as SpendingRecipient }
-    : null;
-}
 function spendingInvalidField(row: Draft['spending'][number], index: number) {
   if (!SPENDING_RECIPIENTS.includes(row.recipient as SpendingRecipient))
     return document.querySelector<HTMLSelectElement>(
@@ -1180,28 +666,6 @@ function spendingInvalidField(row: Draft['spending'][number], index: number) {
     `[name="spendingAmount-${index}"]`,
   );
 }
-function parseOptionalEvent(
-  age: string,
-  amount: string,
-): { age: number; amount: number } | null | undefined {
-  if (!age.trim() && !amount.trim()) return undefined;
-  const parsed = parseAmountDraft(amount);
-  const value = parsed === null ? NaN : Number(parsed);
-  const ageValue = Number(age);
-  if (
-    age.trim() === '' ||
-    !Number.isInteger(ageValue) ||
-    ageValue < 0 ||
-    ageValue > MAX_PROJECTION_AGE ||
-    amount.trim() === '' ||
-    parsed === null ||
-    !Number.isSafeInteger(value) ||
-    value <= 0 ||
-    value > MAX_FINANCE_YEN
-  )
-    return null;
-  return { age: ageValue, amount: value };
-}
 function eventInvalidField(
   prefix: 'parent' | 'inheritance',
   age: string,
@@ -1217,78 +681,4 @@ function eventInvalidField(
         `[data-age-field="${prefix}Age"]`,
       )
     : document.querySelector<HTMLInputElement>(`[name="${prefix}Amount"]`);
-}
-function financeResult(
-  finance: NonNullable<ReturnType<typeof calculateProjection>['finance']>,
-  alternative: NonNullable<
-    ReturnType<typeof calculateProjection>['financeWithInheritance']
-  > | null,
-  language: Language,
-  c: Copy,
-  currency: string,
-) {
-  const ages = new Intl.NumberFormat(language === 'ja' ? 'ja-JP' : 'en-US', {
-    maximumFractionDigits: 2,
-  });
-  const short = (age: number | null) => (age === null ? '—' : ages.format(age));
-  const altByAge = new Map(alternative?.points.map((p) => [p.age, p.balance]));
-  const baseByAge = new Map(finance.points.map((p) => [p.age, p.balance]));
-  const allAges = [
-    ...new Set([
-      ...baseByAge.keys(),
-      ...(alternative?.points.map((p) => p.age) ?? []),
-    ]),
-  ].sort((a, b) => a - b);
-  const amountAt = (map: Map<number, number>, age: number) => {
-    const balance = map.get(age);
-    return balance === undefined
-      ? '—'
-      : formatCurrency(Math.round(balance), language, currency);
-  };
-  const rows = allAges
-    .map(
-      (age) =>
-        `<tr><th scope="row">${ages.format(age)}</th><td>${amountAt(baseByAge, age)}</td>${alternative ? `<td>${amountAt(altByAge, age)}</td>` : ''}</tr>`,
-    )
-    .join('');
-  const endBalance = (amount: number) =>
-    formatCurrency(Math.round(amount), language, currency);
-  return `<section class="mm-finance-result">
-    ${alternative ? `<h2>${escape(c.finalBalance)}</h2><p>${escape(c.baseline)}<strong>${endBalance(finance.endBalance)}</strong></p><p>${escape(c.withInheritance)}<strong>${endBalance(alternative.endBalance)}</strong></p>` : ''}
-    ${finance.firstShortfallAge === null ? '' : `<p>${alternative ? `${escape(c.baseline)} · ` : ''}${escape(c.shortfall)}<strong>${short(finance.firstShortfallAge)}</strong></p>`}
-    ${alternative?.firstShortfallAge != null ? `<p>${escape(c.withInheritance)} · ${escape(c.shortfall)}<strong>${short(alternative.firstShortfallAge)}</strong></p>` : ''}
-    <details data-key="trajectory"><summary>${escape(c.trajectory)}</summary><div class="mm-table-wrap"><table><thead><tr><th>${escape(c.age)}</th><th>${escape(alternative ? c.baseline : c.balanceHeader)} (${escape(currency)})</th>${alternative ? `<th>${escape(c.withInheritance)} (${escape(currency)})</th>` : ''}</tr></thead><tbody>${rows}</tbody></table></div></details>
-  </section>`;
-}
-function nullable(value: string): number | null {
-  return value.trim() === '' ? null : Number(value);
-}
-function validTimeDraft(draft: Draft): boolean {
-  const work = nullable(draft.workHours);
-  const endAge = nullable(draft.workEndAge);
-  const validHours = (value: number | null) =>
-    value === null || (Number.isFinite(value) && value >= 0 && value <= 168);
-  return (
-    validHours(work) &&
-    (endAge === null ||
-      (Number.isInteger(endAge) && endAge >= 0 && endAge <= MAX_PROJECTION_AGE))
-  );
-}
-function invalidTimeField(draft: Draft): string {
-  const work = nullable(draft.workHours);
-  const endAge = nullable(draft.workEndAge);
-  if (work !== null && (!Number.isFinite(work) || work < 0 || work > 168))
-    return 'workHours';
-  if (endAge !== null && (!Number.isInteger(endAge) || endAge < 0))
-    return 'workEndAge';
-  return 'workHours';
-}
-function escape(value: string): string {
-  return value.replace(
-    /[&<>"']/g,
-    (c) =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
-        c
-      ]!,
-  );
 }
