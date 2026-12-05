@@ -8,7 +8,7 @@ Settings and glasses views are available in English and Japanese. Set a date of 
 
 ## セットアップと確認
 
-Node.js 24とnpmを使用します。
+Node.js 24を推奨します。Node.js 22.13以降の22系も使えます。どちらも同梱のnpmで `npm ci` を実行でき、CIではNode.js 22と24で検証します。
 
 ```sh
 npm ci
