@@ -4,17 +4,17 @@ Memento Moriは、『DIE WITH ZERO』を着想源に、大切な人と過ごす�
 
 「大切な人を追加」からイニシャル・年齢・一緒に過ごす頻度・関係を入力すると、その人と過ごせる週を見積もれます。頻度は人ごとに毎日、毎週、月1回などから選べます。寿命の平均とばらつきは生命表から初期設定し、調整できます。 [計算と出典](docs/design.md#大切な人ごとの試算)
 
-期間の基準は日本の出生時平均寿命84.13歳です。2024年の男女計の値を全員に共通で使います。初期年齢の40歳は公開された主な顧客層の年齢範囲を参考にした仮の値で、変更できます。お金は、現在の資産総額、税引後の期待年率、年間インフレ率、年間の入出金の差し引き額から試算します。国・地域に応じた通貨を初期表示し、設定で変更できます。試算額は選んだ通貨の現在価値で表示します。 [日本版死亡データベース](https://www.ipss.go.jp/p-toukei/jmd/00/STATS/E0per.txt)
+期間の基準は日本の出生時平均寿命84.13歳です。2024年の男女計の値を全員に共通で使います。初期年齢の40歳は公開された主な顧客層の年齢範囲を参考にした仮の値で、変更できます。お金は、現在の資産総額、税引後の期待年率、年間インフレ率、年間の手取り給与と支出から試算します。国・地域に応じた通貨を初期表示し、設定で変更できます。試算額は選んだ通貨の現在価値で表示します。 [日本版死亡データベース](https://www.ipss.go.jp/p-toukei/jmd/00/STATS/E0per.txt)
 
-Memento Mori helps you reflect on time with loved ones, work, and money. Add each person by their initials, age, frequency (including daily), and relationship to estimate how many weeks you’ll spend together. The phone and glasses support English and Japanese. The planning horizon uses Japan’s 2024 life expectancy at birth for both sexes. To estimate future balances, enter your assets, expected annual after-tax return, annual inflation, and approximate annual net cash flow. The app starts with the currency for your device’s country or region and shows balances in today’s value in the currency you choose.
+Memento Mori helps you reflect on time with loved ones, work, and money. Add each person by their initials, age, frequency (including daily), and relationship to estimate how many weeks you’ll spend together. The phone and glasses support English and Japanese. The planning horizon uses Japan’s 2024 life expectancy at birth for both sexes. To estimate future balances, enter your assets, expected annual after-tax return, annual inflation, plus your annual after-tax pay and spending. The app starts with the currency for your device’s country or region and shows balances in today’s value in the currency you choose.
 
-お金の設定では、今の年間収支と、必要に応じて収支が変わる年齢・変更後の金額を入力すると、保存前に年間収支と資産推移を確認できます。空欄のインフレ率と年間収支はゼロとして試算します。
+生活費は「年間支出」に正の金額で入力します。年金などがあれば「その他の年間収入」に入力できます。必要に応じて、支出や収入が変わる年齢と変更後の金額を設定し、保存前に資産推移を確認できます。
 
-Enter your current annual cash flow and, if needed, the age at which it changes and the new amount. The preview shows estimated cash flow and balances before you save. Blank inflation and cash flow inputs are treated as zero.
+Enter living costs as a positive amount under Annual spending. Enter pension or other recurring income when applicable. You can set the age at which those amounts change and preview the asset forecast before saving.
 
-税引後の年間労働収入を入力すると、設定した退職年齢まで計上します。資産の運用損益は、税引後リターンとインフレ率から現在価値で別に計算します。従来の年間収支はそのまま引き継ぐため、労働収入を新たに入力する場合は、その分をその他の年間収支から除いてください。
+手取り給与は退職年齢まで計上します。資産の運用損益は税引後リターンとインフレ率から現在価値で計算します。旧版で保存した入金額・出金額はそれぞれ該当する欄に引き継ぎます。
 
-Enter annual after-tax work income to include it until your chosen retirement age. The asset forecast shows investment gains and losses separately in today’s money. If you previously included wages in net cash flow, remove them from other cash flow when entering work income.
+After-tax work income ends at the retirement age you choose. Investment gains and losses are shown separately in today’s money. Saved inflows and outflows carry over to their corresponding fields.
 
 大切な人への支出は、支出先、支払うときの自分の年齢、負担する金額を指定して追加できます。相続の手取り見込みは別に設定し、スマートフォンで相続を含む場合と含まない場合の資産推移を比較できます。
 

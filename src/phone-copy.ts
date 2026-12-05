@@ -49,7 +49,8 @@ export type Copy = {
   ageSummary: string;
   provisionalAge: string;
   startingAge: string;
-  netFlow: string;
+  otherIncome: string;
+  annualSpending: string;
   laborIncome: string;
   laborFlowNote: string;
   workEndRequired: string;
@@ -152,15 +153,15 @@ export const copy: Record<Language, Copy> = {
     ageSummary: '歳',
     provisionalAge: '初期値は仮の年齢です。ご自身の年齢に変更してください。',
     startingAge: '年齢',
-    netFlow: '給与・運用益を除く年間収支',
+    otherIncome: '年金などの収入（任意）',
+    annualSpending: '年間支出',
     laborIncome: '年間の手取り給与',
-    laborFlowNote:
-      '年間収支は給与・運用益を含まない金額です。入力済みの年間収支はそのまま引き継ぎます。給与を入力する場合、年間収支に給与を含めないでください。',
+    laborFlowNote: '給与は退職年齢まで計上します。',
     workEndRequired:
       '手取り給与を試算するには、仕事を終える年齢を設定してください。',
     returnReview:
       '税引後リターンを入力してください。以前の試算はこの前提を確認するまで表示しません。',
-    signedHint: '＋ 入金 / − 出金',
+    signedHint: '0以上。空欄は0として扱います。',
     currency: '通貨',
     currencyNote:
       '通貨を変えると単位表示だけが変わります。金額は換算されません。',
@@ -273,15 +274,15 @@ export const copy: Record<Language, Copy> = {
     provisionalAge:
       'The starting age is a provisional default. Change it to your age.',
     startingAge: 'Your age',
-    netFlow: 'Annual net, excluding labor and returns',
+    otherIncome: 'Pension and other income (optional)',
+    annualSpending: 'Annual spending',
     laborIncome: 'Annual after-tax labor income',
-    laborFlowNote:
-      'Annual net flow excludes salary and investment returns. Existing net flow is carried over as entered; exclude any salary entered here.',
+    laborFlowNote: 'Pay is included until your retirement age.',
     workEndRequired:
       'Set the age you plan to finish work to project labor income.',
     returnReview:
       'Enter an after-tax return. The prior projection stays hidden until this assumption is reviewed.',
-    signedHint: '+ deposits / − withdrawals',
+    signedHint: 'Zero or more. Blank is treated as zero.',
     currency: 'Currency',
     currencyNote:
       'Changing currency only changes the unit label; amounts are not converted.',

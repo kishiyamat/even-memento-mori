@@ -7,11 +7,14 @@ import './phone-finance-preview.css';
 const words = {
   en: {
     title: 'Finance preview',
-    currentNet: 'Other annual net now',
-    changeNet: 'Other annual net after',
+    spending: 'Annual spending',
+    otherIncome: 'Other annual income',
+    futureSpending: 'Annual spending',
+    futureIncome: 'Other annual income',
     labor: 'Labor income',
     investment: 'Investment gain / loss',
     otherFlow: 'Other net cash flow',
+    tableFlowNote: 'Other cash flow is other income minus annual spending.',
     laborUntil: 'Labor income through',
     laborProjection: 'Labor income during projection',
     configuredLabor: 'Configured annual salary',
@@ -34,11 +37,14 @@ const words = {
   },
   ja: {
     title: '資産プレビュー',
-    currentNet: '現在のその他の年間収支',
-    changeNet: '変更後のその他の年間収支',
+    spending: '年間支出',
+    otherIncome: 'その他の年間収入',
+    futureSpending: '年間支出',
+    futureIncome: 'その他の年間収入',
     labor: '労働収入',
     investment: '運用損益',
     otherFlow: 'その他の純キャッシュフロー',
+    tableFlowNote: 'その他の収支は、その他の収入から年間支出を引いた額です。',
     laborUntil: '労働収入の終了',
     laborProjection: '試算期間中の労働収入',
     configuredLabor: '設定した年間給与',
@@ -74,14 +80,14 @@ const esc = (value: string) =>
       })[c]!,
   );
 
-function annualNet(finance: FinanceSettings, age: number): number {
+function effectiveBand(finance: FinanceSettings, age: number) {
   const bands = [...finance.bands].sort((a, b) => a.fromAge - b.fromAge);
   let active = bands[0];
   for (const band of bands) {
     if (band.fromAge > age) break;
     active = band;
   }
-  return (active?.annualInflow ?? 0) - (active?.annualOutflow ?? 0);
+  return active;
 }
 
 function amount(value: number, language: Language, currency: string): string {
@@ -143,7 +149,7 @@ export function financePreviewMarkup(
   const nextBand = [...finance.bands]
     .filter((b) => b.fromAge > currentAge)
     .sort((a, b) => a.fromAge - b.fromAge)[0];
-  const currentNet = annualNet(finance, currentAge);
+  const currentBand = effectiveBand(finance, currentAge);
   const assetValue = projectedFinance?.endBalance ?? finance.assets;
   const assetLabel = projectedFinance ? t.assets : t.startingAssets;
   const lastActiveLaborPeriod = [...periods]
@@ -163,7 +169,14 @@ export function financePreviewMarkup(
     finance.annualLaborIncome !== undefined
       ? `<div><span>${esc(laborScope)}</span><strong>${esc(amount(finance.annualLaborIncome, language, currency))}</strong><small>${esc(currency)} ${esc(t.perYear)}</small></div>`
       : '';
-  const summary = `<div class="mm-finance-preview__summary">${laborSummary}<div><span>${esc(t.currentNet)}</span><strong>${esc(amount(currentNet, language, currency))}</strong><small>${esc(currency)} ${esc(t.perYear)}</small></div>${nextBand ? `<div><span>${esc(t.changeNet)} · ${esc(ageLabel(nextBand.fromAge, language))}</span><strong>${esc(amount(annualNet(finance, nextBand.fromAge), language, currency))}</strong><small>${esc(currency)} ${esc(t.perYear)}</small></div>` : ''}<div><span>${esc(assetLabel)}</span><strong>${esc(compactCurrency(assetValue, language))}</strong><small>${esc(currency)} · ${esc(t.today)}</small></div></div>`;
+  const currentSpending = currentBand?.annualOutflow ?? 0;
+  const currentIncome = currentBand?.annualInflow ?? 0;
+  const currentFinanceSummary = `<div><span>${esc(t.spending)}</span><strong>${esc(amount(currentSpending, language, currency))}</strong><small>${esc(currency)} ${esc(t.perYear)}</small></div>${currentIncome !== 0 ? `<div><span>${esc(t.otherIncome)}</span><strong>${esc(amount(currentIncome, language, currency))}</strong><small>${esc(currency)} ${esc(t.perYear)}</small></div>` : ''}`;
+  const futureIncome = nextBand?.annualInflow ?? 0;
+  const futureSummary = nextBand
+    ? `<div><span>${esc(t.futureSpending)} · ${esc(ageLabel(nextBand.fromAge, language))}</span><strong>${esc(amount(nextBand.annualOutflow, language, currency))}</strong><small>${esc(currency)} ${esc(t.perYear)}</small></div>${futureIncome !== currentIncome ? `<div><span>${esc(t.futureIncome)} · ${esc(ageLabel(nextBand.fromAge, language))}</span><strong>${esc(amount(futureIncome, language, currency))}</strong><small>${esc(currency)} ${esc(t.perYear)}</small></div>` : ''}`
+    : '';
+  const summary = `<div class="mm-finance-preview__summary">${laborSummary}${currentFinanceSummary}${futureSummary}<div><span>${esc(assetLabel)}</span><strong>${esc(compactCurrency(assetValue, language))}</strong><small>${esc(currency)} · ${esc(t.today)}</small></div></div>`;
   if (!points.length) {
     const note = p ? t.review : t.noPath;
     return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.title)}</h3>${summary}<p class="mm-finance-preview__empty">${esc(note)}</p></section>`;
@@ -182,5 +195,5 @@ export function financePreviewMarkup(
     firstShortfallAge !== null
       ? `<p class="mm-finance-preview__shortfall">${esc(t.shortfall)} · ${esc(ageLabel(firstShortfallAge, language))}</p>`
       : '';
-  return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.title)}</h3><p class="mm-finance-preview__today">${esc(t.today)}</p>${summary}<figure>${chart(points, language, currency, alternative)}<figcaption>${esc(t.assets)} · ${esc(t.today)}${alternative ? ` <span class="mm-finance-preview__key">${language === 'ja' ? '基準 / 相続あり' : 'Baseline / with inheritance'}</span>` : ''}</figcaption></figure><p class="mm-finance-preview__flow-note">${esc(t.flows)}</p>${shortfall}<details><summary>${esc(t.table)}</summary><p class="mm-finance-preview__scroll-hint">${esc(t.scrollHint)}</p><div class="mm-finance-preview__table-wrap"><table><thead><tr><th>${esc(t.age)}</th><th>${esc(t.labor)}</th><th>${esc(t.investment)}</th><th>${esc(t.otherFlow)}</th><th>${esc(t.assetChange)}</th><th>${esc(t.balance)}</th></tr></thead><tbody>${rows}</tbody></table></div></details></section>`;
+  return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.title)}</h3><p class="mm-finance-preview__today">${esc(t.today)}</p>${summary}<figure>${chart(points, language, currency, alternative)}<figcaption>${esc(t.assets)} · ${esc(t.today)}${alternative ? ` <span class="mm-finance-preview__key">${language === 'ja' ? '基準 / 相続あり' : 'Baseline / with inheritance'}</span>` : ''}</figcaption></figure><p class="mm-finance-preview__flow-note">${esc(t.flows)}</p>${shortfall}<details><summary>${esc(t.table)}</summary><p class="mm-finance-preview__scroll-hint">${esc(t.scrollHint)}</p><p class="mm-finance-preview__scroll-hint">${esc(t.tableFlowNote)}</p><div class="mm-finance-preview__table-wrap"><table><thead><tr><th>${esc(t.age)}</th><th>${esc(t.labor)}</th><th>${esc(t.investment)}</th><th>${esc(t.otherFlow)}</th><th>${esc(t.assetChange)}</th><th>${esc(t.balance)}</th></tr></thead><tbody>${rows}</tbody></table></div></details></section>`;
 }

@@ -35,7 +35,8 @@ export type Draft = {
   assets: string;
   returnPct: string;
   inflation: string;
-  netFlow: string;
+  annualSpending: string;
+  otherIncome: string;
   bands: DraftBand[];
   currency: string;
   spending: {
@@ -70,7 +71,8 @@ export type ParsedDraft = {
     | 'assets'
     | 'returnPct'
     | 'inflation'
-    | 'netFlow'
+    | 'annualSpending'
+    | 'otherIncome'
     | 'laborIncome'
     | 'bands'
     | null;
@@ -162,7 +164,12 @@ export function nullable(value: string): number | null {
 }
 
 type FinanceIssue = ParsedDraft['financeIssue'];
-type EditableBand = { ageText: string; age: number; amount: string | null };
+type EditableBand = {
+  ageText: string;
+  age: number;
+  inflow: string | null;
+  outflow: string | null;
+};
 
 function financeDraftIssue(
   draft: Draft,
@@ -170,7 +177,8 @@ function financeDraftIssue(
   assetValue: string | null,
   returnValue: number,
   inflationValue: number,
-  netValue: string | null,
+  spendingValue: string | null,
+  otherIncomeValue: string | null,
   editableBands: EditableBand[],
 ): FinanceIssue {
   const assets = Number(assetValue);
@@ -201,13 +209,22 @@ function financeDraftIssue(
   )
     return 'inflation';
 
-  const net = Number(netValue);
+  const spending = Number(spendingValue);
+  const otherIncome = Number(otherIncomeValue);
   if (
-    netValue === null ||
-    !Number.isSafeInteger(net) ||
-    Math.abs(net) > MAX_FINANCE_YEN
+    spendingValue === null ||
+    !Number.isSafeInteger(spending) ||
+    spending < 0 ||
+    spending > MAX_FINANCE_YEN
   )
-    return 'netFlow';
+    return 'annualSpending';
+  if (
+    otherIncomeValue === null ||
+    !Number.isSafeInteger(otherIncome) ||
+    otherIncome < 0 ||
+    otherIncome > MAX_FINANCE_YEN
+  )
+    return 'otherIncome';
 
   const seenAges = new Set<number>();
   for (const band of editableBands) {
@@ -215,12 +232,21 @@ function financeDraftIssue(
       !Number.isInteger(band.age) ||
       band.age <= 0 ||
       band.age > MAX_PROJECTION_AGE ||
-      band.amount === null
+      band.inflow === null ||
+      band.outflow === null
     )
       return 'bands';
 
-    const amount = Number(band.amount);
-    if (!Number.isSafeInteger(amount) || Math.abs(amount) > MAX_FINANCE_YEN)
+    const inflow = Number(band.inflow);
+    const outflow = Number(band.outflow);
+    if (
+      !Number.isSafeInteger(inflow) ||
+      inflow < 0 ||
+      inflow > MAX_FINANCE_YEN ||
+      !Number.isSafeInteger(outflow) ||
+      outflow < 0 ||
+      outflow > MAX_FINANCE_YEN
+    )
       return 'bands';
     if (seenAges.has(band.age)) return 'bands';
     seenAges.add(band.age);
@@ -234,8 +260,12 @@ export function parseDraft(
   today: string,
 ): ParsedDraft {
   const assetValue = parseAmountDraft(draft.assets);
-  const netValue =
-    draft.netFlow.trim() === '' ? '0' : parseAmountDraft(draft.netFlow);
+  const spendingValue =
+    draft.annualSpending.trim() === ''
+      ? '0'
+      : parseAmountDraft(draft.annualSpending);
+  const otherIncomeValue =
+    draft.otherIncome.trim() === '' ? '0' : parseAmountDraft(draft.otherIncome);
   const laborValue =
     draft.annualLaborIncome.trim() === ''
       ? null
@@ -243,32 +273,40 @@ export function parseDraft(
   const inflationValue =
     draft.inflation.trim() === '' ? 0 : Number(draft.inflation);
   const editableBands = draft.bands.flatMap((band) => {
-    if (band.fromAge.trim() === '' && band.annualInflow.trim() === '')
+    if (
+      band.fromAge.trim() === '' &&
+      band.annualInflow.trim() === '' &&
+      band.annualOutflow.trim() === ''
+    )
       return [];
     return [
       {
         ageText: band.fromAge,
         age: Number(band.fromAge),
-        amount:
-          band.annualInflow.trim() === '' && band.fromAge.trim() !== ''
+        inflow:
+          band.annualInflow.trim() === ''
             ? '0'
             : parseAmountDraft(band.annualInflow),
+        outflow:
+          band.annualOutflow.trim() === ''
+            ? '0'
+            : parseAmountDraft(band.annualOutflow),
       },
     ];
   });
   const legacyBands = editableBands
     .filter((band) => band.ageText.trim() !== '')
     .map((band) => {
-      const netBand = Number(band.amount ?? 0);
       return {
         fromAge: band.age,
-        annualInflow: Math.max(netBand, 0),
-        annualOutflow: Math.max(-netBand, 0),
+        annualInflow: Number(band.inflow ?? 0),
+        annualOutflow: Number(band.outflow ?? 0),
       };
     });
-  const net = Number(netValue);
-  const spending = draft.spending.map((row) => parseSpending(row));
-  const invalidSpendingRow = spending.findIndex((row) => row === null);
+  const spending = Number(spendingValue);
+  const otherIncome = Number(otherIncomeValue);
+  const plannedSpending = draft.spending.map((row) => parseSpending(row));
+  const invalidSpendingRow = plannedSpending.findIndex((row) => row === null);
   const invalidLovedOne = draft.lovedOnes.findIndex(lovedOneInvalidField);
   const invalidPersonField = lovedOneInvalidField(
     draft.lovedOnes[invalidLovedOne],
@@ -302,7 +340,8 @@ export function parseDraft(
     assetValue,
     returnValue,
     inflationValue,
-    netValue,
+    spendingValue,
+    otherIncomeValue,
     editableBands,
   );
   const laborNumber = laborValue === null ? null : Number(laborValue);
@@ -323,14 +362,14 @@ export function parseDraft(
     bands: [
       {
         fromAge: 0,
-        annualInflow: Math.max(net, 0),
-        annualOutflow: Math.max(-net, 0),
+        annualInflow: otherIncome,
+        annualOutflow: spending,
       },
       ...legacyBands,
     ],
-    ...(spending.length
+    ...(plannedSpending.length
       ? {
-          spending: spending.filter(
+          spending: plannedSpending.filter(
             (item): item is PlannedSpending =>
               item !== undefined && item !== null,
           ),
@@ -340,7 +379,7 @@ export function parseDraft(
   };
   const financeComplete =
     finalFinanceIssue === null &&
-    spending.every((row) => row !== null) &&
+    plannedSpending.every((row) => row !== null) &&
     inheritance !== null;
 
   return {

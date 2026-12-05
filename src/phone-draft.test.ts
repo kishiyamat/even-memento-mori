@@ -10,7 +10,8 @@ const draft = (): Draft => ({
   assets: '1000000',
   returnPct: '4',
   inflation: '',
-  netFlow: '',
+  annualSpending: '',
+  otherIncome: '',
   bands: [{ fromAge: '', annualInflow: '', annualOutflow: '' }],
   currency: 'JPY',
   spending: [],
@@ -39,6 +40,35 @@ describe('finance draft parsing', () => {
       annualOutflow: 0,
     });
     expect(parsed.financeIssue).toBeNull();
+  });
+
+  it('keeps annual spending and other income independent in every band', () => {
+    const value = draft();
+    value.annualSpending = '1200000';
+    value.otherIncome = '300000';
+    value.bands = [
+      { fromAge: '70', annualInflow: '500000', annualOutflow: '1800000' },
+      { fromAge: '85', annualInflow: '200000', annualOutflow: '900000' },
+    ];
+    const { finance } = parseDraft(value, '4', '2026-01-01');
+    expect(finance.bands).toEqual([
+      { fromAge: 0, annualInflow: 300000, annualOutflow: 1200000 },
+      { fromAge: 70, annualInflow: 500000, annualOutflow: 1800000 },
+      { fromAge: 85, annualInflow: 200000, annualOutflow: 900000 },
+    ]);
+  });
+
+  it('rejects negative annual spending and other income separately', () => {
+    const value = draft();
+    value.annualSpending = '-1';
+    expect(parseDraft(value, '4', '2026-01-01').financeIssue).toBe(
+      'annualSpending',
+    );
+    value.annualSpending = '';
+    value.otherIncome = '-1';
+    expect(parseDraft(value, '4', '2026-01-01').financeIssue).toBe(
+      'otherIncome',
+    );
   });
 
   it('accepts a selected age with a blank optional amount and reports invalid finance fields', () => {
