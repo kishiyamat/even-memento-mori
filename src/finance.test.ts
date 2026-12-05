@@ -1,0 +1,176 @@
+import { describe, expect, it } from 'vitest';
+import {
+  isFinanceSettings,
+  MAX_FINANCE_YEN,
+  MAX_PROJECTION_AGE,
+  projectFinance,
+  type FinanceSettings,
+} from './finance';
+
+const settings = (
+  overrides: Partial<FinanceSettings> = {},
+): FinanceSettings => ({
+  assets: 100_000,
+  annualReturnPct: 0,
+  inflationPct: 0,
+  bands: [{ fromAge: 0, annualInflow: 0, annualOutflow: 0 }],
+  ...overrides,
+});
+
+describe('isFinanceSettings', () => {
+  it('accepts unordered age bands and validates them without mutation', () => {
+    const input = settings({
+      bands: [
+        { fromAge: 40, annualInflow: 2_000, annualOutflow: 1_000 },
+        { fromAge: 20, annualInflow: 1_000, annualOutflow: 0 },
+      ],
+    });
+    const before = structuredClone(input);
+    expect(isFinanceSettings(input)).toBe(true);
+    expect(input).toEqual(before);
+  });
+
+  it.each([
+    { assets: -1 },
+    { assets: MAX_FINANCE_YEN + 1 },
+    { assets: 1.5 },
+    { annualReturnPct: -99.01 },
+    { annualReturnPct: 100.01 },
+    { inflationPct: -99.01 },
+    {
+      bands: [
+        { fromAge: 30, annualInflow: 0, annualOutflow: 0 },
+        { fromAge: 30, annualInflow: 0, annualOutflow: 0 },
+      ],
+    },
+    { bands: [{ fromAge: 0.5, annualInflow: 0, annualOutflow: 0 }] },
+    {
+      bands: [
+        {
+          fromAge: 0,
+          annualInflow: Number.MAX_SAFE_INTEGER + 1,
+          annualOutflow: 0,
+        },
+      ],
+    },
+  ])('rejects invalid finance settings %#', (override) => {
+    expect(isFinanceSettings(settings(override))).toBe(false);
+  });
+});
+
+describe('projectFinance', () => {
+  it('keeps a zero-rate, zero-flow asset unchanged at each birthday', () => {
+    const result = projectFinance(settings(), 40, 43);
+    expect(result.points).toEqual([
+      { age: 40, balance: 100_000 },
+      { age: 41, balance: 100_000 },
+      { age: 42, balance: 100_000 },
+      { age: 43, balance: 100_000 },
+    ]);
+    expect(result.endBalance).toBe(100_000);
+    expect(result.firstShortfallAge).toBeNull();
+  });
+
+  it('applies the annual real return and inflation factor', () => {
+    const result = projectFinance(
+      settings({ assets: 1_000, annualReturnPct: 6, inflationPct: 2 }),
+      40,
+      42,
+    );
+    expect(result.endBalance).toBeCloseTo(1_000 * (1.06 / 1.02) ** 2);
+  });
+
+  it('prorates fractional intervals and applies cash flows at interval end', () => {
+    const result = projectFinance(
+      settings({
+        assets: 10_000,
+        bands: [{ fromAge: 0, annualInflow: 1_000, annualOutflow: 400 }],
+      }),
+      40.5,
+      42,
+    );
+    expect(result.points).toEqual([
+      { age: 40.5, balance: 10_000 },
+      { age: 41, balance: 10_300 },
+      { age: 42, balance: 10_900 },
+    ]);
+  });
+
+  it('sorts bands locally and changes the applicable flow at the threshold age', () => {
+    const input = settings({
+      bands: [
+        { fromAge: 42, annualInflow: 10, annualOutflow: 0 },
+        { fromAge: 40, annualInflow: 0, annualOutflow: 5 },
+      ],
+    });
+    const result = projectFinance(input, 40, 43);
+    expect(result.points.map((point) => point.balance)).toEqual([
+      100_000, 99_995, 99_990, 100_000,
+    ]);
+    expect(input.bands[0].fromAge).toBe(42);
+  });
+
+  it('carries shortfall at zero interest and permits later recovery', () => {
+    const result = projectFinance(
+      settings({
+        assets: 100,
+        bands: [
+          { fromAge: 0, annualInflow: 0, annualOutflow: 200 },
+          { fromAge: 41, annualInflow: 300, annualOutflow: 0 },
+        ],
+      }),
+      40,
+      42,
+    );
+    expect(result.points.map((point) => point.balance)).toEqual([
+      100, -100, 200,
+    ]);
+    expect(result.firstShortfallAge).toBe(41);
+  });
+
+  it('does not apply interest to a negative balance', () => {
+    const result = projectFinance(
+      settings({
+        assets: 10,
+        annualReturnPct: 100,
+        bands: [{ fromAge: 0, annualInflow: 0, annualOutflow: 20 }],
+      }),
+      40,
+      42,
+    );
+    expect(result.points.map((point) => point.balance)).toEqual([10, 0, -20]);
+  });
+
+  it('returns the current balance as the only point when already at the horizon', () => {
+    expect(projectFinance(settings(), 84.13, 84.13)).toEqual({
+      points: [{ age: 84.13, balance: 100_000 }],
+      endBalance: 100_000,
+      firstShortfallAge: null,
+    });
+    expect(projectFinance(settings(), 85, 84.13).points).toHaveLength(1);
+    expect(projectFinance(settings(), 130, 84.13)).toEqual({
+      points: [{ age: 130, balance: 100_000 }],
+      endBalance: 100_000,
+      firstShortfallAge: null,
+    });
+  });
+
+  it('accepts the highest bounded annual growth multiplier over the supported horizon', () => {
+    const maxGrowth = settings({
+      assets: MAX_FINANCE_YEN,
+      annualReturnPct: 100,
+      inflationPct: -99,
+    });
+    expect(isFinanceSettings(maxGrowth)).toBe(true);
+    expect(
+      Number.isFinite(projectFinance(maxGrowth, 0, 84.13).endBalance),
+    ).toBe(true);
+  });
+
+  it('rejects ages outside the supported range', () => {
+    expect(() => projectFinance(settings(), 0, MAX_PROJECTION_AGE + 1)).toThrow(
+      RangeError,
+    );
+    expect(() => projectFinance(settings(), -1, 80)).toThrow(RangeError);
+  });
+});

@@ -1,70 +1,64 @@
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk';
-import {
-  DEFAULT_SPRING,
-  DEFAULT_SUMMER,
-  isBirthDate,
-  isLifespan,
-  isMonthDay,
-  localDate,
-  type MonthDay,
-  type Metrics,
-} from './calendar';
+import { isBirthDate, localDate } from './calendar';
+import { isFinanceSettings, type FinanceSettings } from './finance';
 
 export type Language = 'en' | 'ja';
-export type MetricKey = keyof Metrics;
 export type Settings = {
   birthDate: string;
-  lifespan: number;
   language: Language;
-  items: MetricKey[];
-  spring: MonthDay;
-  summer: MonthDay;
+  peopleHoursPerWeek: number | null;
+  workHoursPerWeek: number | null;
+  workEndAge: number | null;
+  finance: FinanceSettings | null;
 };
 
-export const METRIC_KEYS: MetricKey[] = [
-  'days',
-  'years',
-  'months',
-  'weeks',
-  'elapsedPercent',
-  'weekends',
-  'springs',
-  'summers',
-  'christmases',
-  'birthdays',
-  'newYears',
-];
-
 const STORAGE_KEY = 'memento-mori.settings';
-const VERSION = 1;
+const VERSION = 2;
 
-function validSettings(value: unknown, today: string): Settings | null {
+export function validateSettings(
+  value: unknown,
+  today: string,
+): Settings | null {
   if (!value || typeof value !== 'object') return null;
   const candidate = value as Record<string, unknown>;
   if (
     typeof candidate.birthDate !== 'string' ||
     !isBirthDate(candidate.birthDate, today) ||
-    typeof candidate.lifespan !== 'number' ||
-    !isLifespan(candidate.birthDate, candidate.lifespan) ||
-    (candidate.language !== 'en' && candidate.language !== 'ja') ||
-    !Array.isArray(candidate.items) ||
-    candidate.items.length === 0 ||
-    !candidate.items.every((item) => METRIC_KEYS.includes(item as MetricKey))
+    (candidate.language !== 'en' && candidate.language !== 'ja')
   )
     return null;
 
-  const spring =
-    candidate.spring === undefined ? DEFAULT_SPRING : candidate.spring;
-  const summer =
-    candidate.summer === undefined ? DEFAULT_SUMMER : candidate.summer;
-  if (!isMonthDay(spring) || !isMonthDay(summer)) return null;
+  const peopleHoursPerWeek = candidate.peopleHoursPerWeek ?? null;
+  const workHoursPerWeek = candidate.workHoursPerWeek ?? null;
+  const workEndAge = candidate.workEndAge ?? null;
+  const finance = candidate.finance ?? null;
+  const validHours = (hours: unknown): hours is number | null =>
+    hours === null ||
+    (typeof hours === 'number' &&
+      Number.isFinite(hours) &&
+      hours >= 0 &&
+      hours <= 168);
+  if (
+    !validHours(peopleHoursPerWeek) ||
+    !validHours(workHoursPerWeek) ||
+    (peopleHoursPerWeek !== null &&
+      workHoursPerWeek !== null &&
+      peopleHoursPerWeek + workHoursPerWeek > 168) ||
+    (workEndAge !== null &&
+      (typeof workEndAge !== 'number' ||
+        !Number.isInteger(workEndAge) ||
+        workEndAge < 0 ||
+        workEndAge > 120)) ||
+    (finance !== null && !isFinanceSettings(finance))
+  )
+    return null;
   return {
     birthDate: candidate.birthDate,
-    lifespan: candidate.lifespan,
     language: candidate.language,
-    items: [...new Set(candidate.items as MetricKey[])],
-    spring,
-    summer,
+    peopleHoursPerWeek,
+    workHoursPerWeek,
+    workEndAge,
+    finance,
   };
 }
 
@@ -78,8 +72,32 @@ export async function loadSettings(
     const parsed: unknown = JSON.parse(stored);
     if (!parsed || typeof parsed !== 'object') return null;
     const record = parsed as Record<string, unknown>;
-    if (record.version !== VERSION) return null;
-    return validSettings(record.settings, today);
+    if (record.version === VERSION)
+      return validateSettings(record.settings, today);
+    if (
+      record.version === 1 &&
+      record.settings &&
+      typeof record.settings === 'object'
+    ) {
+      const legacy = record.settings as Record<string, unknown>;
+      if (
+        typeof legacy.birthDate !== 'string' ||
+        (legacy.language !== 'en' && legacy.language !== 'ja')
+      )
+        return null;
+      return validateSettings(
+        {
+          birthDate: legacy.birthDate,
+          language: legacy.language,
+          peopleHoursPerWeek: null,
+          workHoursPerWeek: null,
+          workEndAge: null,
+          finance: null,
+        },
+        today,
+      );
+    }
+    return null;
   } catch {
     return null;
   }
@@ -89,7 +107,7 @@ export async function saveSettings(
   storage: Pick<EvenAppBridge, 'setLocalStorage'>,
   settings: Settings,
 ): Promise<void> {
-  if (!validSettings(settings, localDate()))
+  if (!validateSettings(settings, localDate()))
     throw new Error('Invalid settings');
   const saved = await storage.setLocalStorage(
     STORAGE_KEY,

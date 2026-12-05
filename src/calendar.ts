@@ -17,7 +17,7 @@ export type Metrics = {
   newYears: number;
 };
 
-type DateParts = { year: number; month: number; day: number };
+export type DateParts = { year: number; month: number; day: number };
 
 const DAY_MS = 86_400_000;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/u;
@@ -31,7 +31,7 @@ function daysInMonth(year: number, month: number): number {
   return [4, 6, 9, 11].includes(month) ? 30 : 31;
 }
 
-function parseDate(value: string): DateParts | undefined {
+export function parseDate(value: string): DateParts | undefined {
   if (value.length !== 10) return undefined;
   const match = DATE_PATTERN.exec(value);
   if (!match) return undefined;
@@ -49,7 +49,7 @@ function parseDate(value: string): DateParts | undefined {
   return { year, month, day };
 }
 
-function toOrdinal({ year, month, day }: DateParts): number {
+export function toOrdinal({ year, month, day }: DateParts): number {
   const date = new Date(0);
   date.setUTCHours(0, 0, 0, 0);
   date.setUTCFullYear(year, month - 1, day);
@@ -60,7 +60,7 @@ function formatDate({ year, month, day }: DateParts): string {
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-function clampDay(year: number, month: number, day: number): number {
+export function clampDay(year: number, month: number, day: number): number {
   return Math.min(day, daysInMonth(year, month));
 }
 

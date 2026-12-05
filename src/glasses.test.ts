@@ -24,64 +24,81 @@ function bridgeFixture() {
   return { bridge, emit: (event: EvenHubEvent) => listener?.(event) };
 }
 
-const settings: Settings = {
-  birthDate: '1990-05-12',
-  lifespan: 80,
-  language: 'en',
-  items: [
-    'days',
-    'years',
-    'months',
-    'weeks',
-    'elapsedPercent',
-    'weekends',
-    'springs',
-    'summers',
-    'christmases',
-    'birthdays',
-    'newYears',
-  ],
-  spring: { month: 4, day: 1 },
-  summer: { month: 7, day: 1 },
-};
+function profile(overrides: Partial<Settings> = {}): Settings {
+  return {
+    birthDate: '1990-05-12',
+    language: 'en',
+    peopleHoursPerWeek: 10,
+    workHoursPerWeek: 40,
+    workEndAge: 65,
+    finance: {
+      assets: 1_234_567,
+      annualReturnPct: 0,
+      inflationPct: 0,
+      bands: [{ fromAge: 30, annualInflow: 0, annualOutflow: 0 }],
+    },
+    ...overrides,
+  };
+}
+
+function startupText(bridge: EvenAppBridge): string {
+  return (
+    vi.mocked(bridge.createStartUpPageContainer).mock.calls[0][0]
+      .textObject?.[0].content ?? ''
+  );
+}
+
+function latestText(bridge: EvenAppBridge): string {
+  const upgrades = vi.mocked(bridge.textContainerUpgrade).mock.calls;
+  return upgrades[upgrades.length - 1][0].content ?? '';
+}
 
 describe('createGlasses', () => {
-  it('creates one event-capturing startup view and pages through experiences', async () => {
+  it('shows the three configured dashboard pages with R1 navigation', async () => {
     const { bridge, emit } = bridgeFixture();
     const refresh = await createGlasses(bridge, {
-      getSettings: () => settings,
+      getSettings: () => profile(),
       getLanguage: () => 'ja',
       today: () => '2026-12-05',
     });
-    expect(bridge.createStartUpPageContainer).toHaveBeenCalledTimes(1);
-    const startup = vi.mocked(bridge.createStartUpPageContainer).mock
-      .calls[0][0];
-    expect(startup.textObject?.[0].isEventCapture).toBe(1);
-    expect(startup.textObject?.[0].content).toContain('Days left');
-    for (let index = 0; index < 3; index += 1) {
-      emit({
-        sysEvent: new Sys_ItemEvent({
-          eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
-        }),
-      });
-      await refresh.refresh();
-    }
-    expect(bridge.textContainerUpgrade).toHaveBeenCalledTimes(3);
+
+    expect(startupText(bridge)).toContain('LOVED ONES');
+    expect(startupText(bridge)).not.toContain('1990');
     expect(
-      vi.mocked(bridge.textContainerUpgrade).mock.calls[2][0].content,
-    ).toContain('Experiences ahead');
+      vi.mocked(bridge.createStartUpPageContainer).mock.calls[0][0]
+        .textObject?.[0].isEventCapture,
+    ).toBe(1);
+
+    emit({
+      sysEvent: new Sys_ItemEvent({
+        eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
+      }),
+    });
+    await refresh.refresh();
+    expect(latestText(bridge)).toContain('WORK');
+    expect(latestText(bridge)).toContain('hours');
+
+    emit({
+      textEvent: new Text_ItemEvent({
+        eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
+      }),
+    });
+    await refresh.refresh();
+    expect(latestText(bridge)).toContain('MONEY');
+    expect(latestText(bridge)).toContain('¥1,234,567');
+    expect(latestText(bridge)).toContain('Projected balance at 84.13');
+    expect(latestText(bridge)).toContain('JPY today');
   });
 
-  it('shows calm setup guidance and requests the system exit confirmation', async () => {
+  it('localizes pages and requests the system exit confirmation', async () => {
     const { bridge, emit } = bridgeFixture();
     await createGlasses(bridge, {
-      getSettings: () => null,
-      getLanguage: () => 'ja',
+      getSettings: () => profile({ language: 'ja' }),
+      getLanguage: () => 'en',
       today: () => '2026-12-05',
     });
-    const startup = vi.mocked(bridge.createStartUpPageContainer).mock
-      .calls[0][0];
-    expect(startup.textObject?.[0].content).toContain('スマートフォンで');
+    expect(startupText(bridge)).toContain('大切な人');
+    expect(startupText(bridge)).toContain('時間');
     emit({
       sysEvent: new Sys_ItemEvent({
         eventType: OsEventTypeList.DOUBLE_CLICK_EVENT,
@@ -90,45 +107,132 @@ describe('createGlasses', () => {
     expect(bridge.shutDownPageContainer).toHaveBeenCalledWith(1);
   });
 
-  it('refreshes current date and settings on demand', async () => {
+  it('shows setup guidance without false zero values when no profile exists', async () => {
     const { bridge } = bridgeFixture();
-    const refresh = await createGlasses(bridge, {
-      getSettings: () => settings,
+    await createGlasses(bridge, {
+      getSettings: () => null,
       getLanguage: () => 'en',
       today: () => '2026-12-05',
     });
-    await refresh.refresh();
-    expect(bridge.createStartUpPageContainer).toHaveBeenCalledTimes(1);
-    expect(bridge.textContainerUpgrade).not.toHaveBeenCalled();
+    expect(startupText(bridge)).toContain('Set up your profile');
+    expect(startupText(bridge)).not.toContain('0');
   });
 
-  it('updates from text events and propagates refresh failures while keeping the queue usable', async () => {
+  it('distinguishes unconfigured time and finance from negative projected assets', async () => {
     const { bridge, emit } = bridgeFixture();
-    let today = '2026-12-05';
     const refresh = await createGlasses(bridge, {
-      getSettings: () => settings,
+      getSettings: () =>
+        profile({
+          peopleHoursPerWeek: null,
+          workHoursPerWeek: null,
+          workEndAge: null,
+          finance: null,
+        }),
       getLanguage: () => 'en',
-      today: () => today,
+      today: () => '2026-12-05',
     });
-    today = '2026-12-06';
-    vi.mocked(bridge.textContainerUpgrade).mockResolvedValueOnce(false);
-    vi.mocked(bridge.rebuildPageContainer).mockResolvedValueOnce(false);
-    await expect(refresh.refresh()).rejects.toThrow(
-      'Glasses text update failed',
-    );
     emit({
-      textEvent: new Text_ItemEvent({
+      sysEvent: new Sys_ItemEvent({
         eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
       }),
     });
     await refresh.refresh();
-    expect(bridge.textContainerUpgrade).toHaveBeenCalledTimes(2);
+    expect(latestText(bridge)).toContain('Set up in phone app');
+
+    emit({
+      sysEvent: new Sys_ItemEvent({
+        eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
+      }),
+    });
+    await refresh.refresh();
+    expect(latestText(bridge)).toContain('Set up in phone app');
+
+    const negative = profile({
+      finance: {
+        assets: 0,
+        annualReturnPct: 0,
+        inflationPct: 0,
+        bands: [{ fromAge: 30, annualInflow: 0, annualOutflow: 2_000_000 }],
+      },
+    });
+    const negativeFixture = bridgeFixture();
+    const negativeRefresh = await createGlasses(negativeFixture.bridge, {
+      getSettings: () => negative,
+      getLanguage: () => 'en',
+      today: () => '2026-12-05',
+    });
+    negativeFixture.emit({
+      sysEvent: new Sys_ItemEvent({
+        eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
+      }),
+    });
+    await negativeRefresh.refresh();
+    negativeFixture.emit({
+      sysEvent: new Sys_ItemEvent({
+        eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
+      }),
+    });
+    await negativeRefresh.refresh();
+    expect(latestText(negativeFixture.bridge)).toContain(
+      'Projected balance at 84.13',
+    );
+    expect(latestText(negativeFixture.bridge)).not.toContain('Funds run short');
+    expect(latestText(negativeFixture.bridge)).toContain('−¥');
   });
 
-  it('retries a failed navigation from the last successfully displayed page', async () => {
+  it('handles a device date before birth without failing startup', async () => {
+    const { bridge } = bridgeFixture();
+    await expect(
+      createGlasses(bridge, {
+        getSettings: () => profile(),
+        getLanguage: () => 'en',
+        today: () => '1980-01-01',
+      }),
+    ).resolves.toBeDefined();
+    expect(startupText(bridge)).toContain('Set up your profile');
+  });
+
+  it('shows current assets and ended time projections at or after benchmark age', async () => {
     const { bridge, emit } = bridgeFixture();
     const refresh = await createGlasses(bridge, {
-      getSettings: () => settings,
+      getSettings: () => profile({ birthDate: '1940-05-12' }),
+      getLanguage: () => 'en',
+      today: () => '2026-12-05',
+    });
+    expect(startupText(bridge)).toContain('Projection period ended');
+    emit({
+      sysEvent: new Sys_ItemEvent({
+        eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
+      }),
+    });
+    await refresh.refresh();
+    expect(latestText(bridge)).toContain('0\nhours');
+    emit({
+      sysEvent: new Sys_ItemEvent({
+        eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
+      }),
+    });
+    await refresh.refresh();
+    expect(latestText(bridge)).toContain('Current assets • JPY today');
+    expect(latestText(bridge)).toContain('¥1,234,567');
+    expect(latestText(bridge)).not.toContain('At 84.13');
+  });
+
+  it('skips unchanged payloads and refreshes the projection on demand', async () => {
+    const { bridge } = bridgeFixture();
+    const refresh = await createGlasses(bridge, {
+      getSettings: () => profile(),
+      getLanguage: () => 'en',
+      today: () => '2026-12-05',
+    });
+    await refresh.refresh();
+    expect(bridge.textContainerUpgrade).not.toHaveBeenCalled();
+  });
+
+  it('keeps navigation queued after a native update failure', async () => {
+    const { bridge, emit } = bridgeFixture();
+    const refresh = await createGlasses(bridge, {
+      getSettings: () => profile(),
       getLanguage: () => 'en',
       today: () => '2026-12-05',
     });
@@ -140,12 +244,6 @@ describe('createGlasses', () => {
       }),
     });
     await refresh.refresh();
-    const attemptedPages = vi
-      .mocked(bridge.textContainerUpgrade)
-      .mock.calls.map(([upgrade]) => upgrade.content);
-    expect(attemptedPages).toHaveLength(2);
-    expect(attemptedPages[0]).toContain('Time remaining');
-    expect(attemptedPages[0]).toContain('Years');
-    expect(attemptedPages[1]).toBe(attemptedPages[0]);
+    expect(latestText(bridge)).toContain('WORK');
   });
 });

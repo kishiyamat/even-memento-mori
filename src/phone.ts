@@ -1,131 +1,160 @@
 import {
-  calculateMetrics,
-  DEFAULT_SPRING,
-  DEFAULT_SUMMER,
-  isBirthDate,
-  isLifespan,
-  isMonthDay,
-  type Metrics,
-  type MonthDay,
-} from './calendar';
+  calculateProjection,
+  LIFE_DATA_YEAR,
+  LIFE_EXPECTANCY,
+  LIFE_SOURCE_URL,
+} from './projection';
 import {
-  METRIC_KEYS,
-  type Language,
-  type MetricKey,
-  type Settings,
-} from './settings';
+  MAX_FINANCE_RATE_PCT,
+  MAX_FINANCE_YEN,
+  MAX_PROJECTION_AGE,
+  MIN_FINANCE_RATE_PCT,
+  type FinanceSettings,
+} from './finance';
+import { validateSettings, type Language, type Settings } from './settings';
+import { isBirthDate } from './calendar';
 import './phone.css';
 
-type Labels = {
+type Copy = {
   title: string;
-  birth: string;
-  lifespan: string;
   language: string;
-  items: string;
-  spring: string;
-  summer: string;
-  month: string;
-  day: string;
+  people: string;
+  work: string;
+  money: string;
+  hoursWeek: string;
+  endAge: string;
+  birth: string;
+  profile: string;
+  time: string;
+  finance: string;
+  assets: string;
+  returnPct: string;
+  inflation: string;
+  ageBand: string;
+  fromAge: string;
+  inflow: string;
+  outflow: string;
+  addBand: string;
+  remove: string;
   save: string;
-  premise: string;
-  definitions: string;
+  saved: string;
   invalid: string;
   failed: string;
-  result: string;
-  saved: string;
-  dateHint: string;
-  itemSummary: (count: number) => string;
-  seasonSummary: (spring: MonthDay, summer: MonthDay) => string;
+  details: string;
+  expectancy: string;
+  source: string;
+  endBalance: string;
+  shortfall: string;
+  trajectory: string;
+  age: string;
+  balance: string;
+  peopleHours: string;
+  workHours: string;
+  annual: string;
+  optional: string;
+  periodEnded: string;
+  currentAssets: string;
 };
-const labels: Record<Language, Labels> = {
-  en: {
-    title: 'Settings',
-    birth: 'Date of birth',
-    lifespan: 'Lifespan (years)',
-    language: 'Language',
-    items: 'Show on Even G2',
-    spring: 'Spring begins',
-    summer: 'Summer begins',
-    month: 'Month',
-    day: 'Day',
-    save: 'Save settings',
-    premise:
-      'Your lifespan is an assumption for reflection, not a prediction of your date of death.',
-    definitions:
-      'Counts include today and exclude the assumed end date. Weekends count Saturdays. Spring and summer count once each year on the dates you choose. Christmas is December 25, birthdays use your birth month and day, and New Year is January 1. For seasons and birthdays, February 29 counts on February 28 in non-leap years.',
-    invalid:
-      'Check the date, lifespan, and season dates. Select at least one item.',
-    failed:
-      'Settings could not be saved. Your last saved settings are still in use. Please try again.',
-    result: 'Current remaining time',
-    saved: 'Settings saved.',
-    dateHint: 'Choose a date',
-    itemSummary: (count: number) => `${count} selected`,
-    seasonSummary: (spring, summer) =>
-      `Spring ${spring.month}/${spring.day} · Summer ${summer.month}/${summer.day}`,
-  },
+const copy: Record<Language, Copy> = {
   ja: {
-    title: '設定',
-    birth: '生年月日',
-    lifespan: '想定寿命（年）',
+    title: '今日',
     language: '表示言語',
-    items: 'G2の表示項目',
-    spring: '春の基準日',
-    summer: '夏の基準日',
-    month: '月',
-    day: '日',
+    people: '大切な人',
+    work: '仕事',
+    money: 'お金',
+    hoursWeek: '週あたりの時間',
+    endAge: '仕事を終える年齢',
+    birth: '生年月日',
+    profile: 'あなた',
+    time: '時間の設定',
+    finance: 'お金の設定',
+    assets: '現在の金融資産（円）',
+    returnPct: '名目リターン（年率・%）',
+    inflation: 'インフレ率（年率・%）',
+    ageBand: '年齢ごとの年間収支（現在の円）',
+    fromAge: '開始年齢',
+    inflow: '入金',
+    outflow: '出金',
+    addBand: '年齢帯を追加',
+    remove: '削除',
     save: '設定を保存',
-    premise: '想定寿命は計算上の仮定です。個人の死亡日は予測しません。',
-    definitions:
-      '回数は今日を含み、想定終了日を含みません。週末は土曜日を数えます。春と夏は選択した日を年1回数えます。クリスマスは12月25日、誕生日は生年月日の月日、年末年始は1月1日です。春・夏の基準日や誕生日が2月29日の場合、平年は2月28日に数えます。',
+    saved: '保存しました。',
     invalid:
-      '日付・想定寿命・季節の日付を確認し、項目を1つ以上選択してください。',
+      '入力内容を確認してください。時間は0〜168時間、年齢帯の年齢は重複できません。',
     failed:
-      '設定を保存できませんでした。最後に保存した設定を使用中です。もう一度お試しください。',
-    result: '現在の残り時間',
-    saved: '設定を保存しました。',
-    dateHint: '日付を選択',
-    itemSummary: (count: number) => `${count}項目`,
-    seasonSummary: (spring, summer) =>
-      `春 ${spring.month}月${spring.day}日 ・ 夏 ${summer.month}月${summer.day}日`,
+      '保存できませんでした。保存済みの設定を使っています。もう一度お試しください。',
+    details: '前提と計算',
+    expectancy: `出生時の平均寿命 ${LIFE_EXPECTANCY} 年を共通の基準年齢として使います（日本・男女計・${LIFE_DATA_YEAR}年）。個人の死亡日の予測ではありません。`,
+    source: '出典',
+    endBalance: '基準年齢時の資産（現在の円）',
+    shortfall: '資産不足の可能性がある年齢',
+    trajectory: '資産推移を見る',
+    age: '年齢',
+    balance: '資産額（現在の円）',
+    peopleHours: '大切な人と過ごす時間',
+    workHours: '仕事に使う時間',
+    annual: '年',
+    optional: '任意',
+    periodEnded: '試算期間終了',
+    currentAssets: '現在の資産',
   },
-};
-
-const metricLabels: Record<Language, Record<MetricKey, string>> = {
   en: {
-    days: 'Days',
-    years: 'Years',
-    months: 'Months',
-    weeks: 'Weeks',
-    elapsedPercent: 'Life elapsed (%)',
-    weekends: 'Weekends',
-    springs: 'Springs',
-    summers: 'Summers',
-    christmases: 'Christmases',
-    birthdays: 'Birthdays',
-    newYears: 'New Years',
-  },
-  ja: {
-    days: '日',
-    years: '年',
-    months: 'か月',
-    weeks: '週',
-    elapsedPercent: '人生の経過率（%）',
-    weekends: '週末',
-    springs: '春',
-    summers: '夏',
-    christmases: 'クリスマス',
-    birthdays: '誕生日',
-    newYears: '年末年始',
+    title: 'Today',
+    language: 'Language',
+    people: 'Loved ones',
+    work: 'Work',
+    money: 'Money',
+    hoursWeek: 'Hours per week',
+    endAge: 'Age to finish work',
+    birth: 'Date of birth',
+    profile: 'Profile',
+    time: 'Time settings',
+    finance: 'Money settings',
+    assets: 'Current financial assets (JPY)',
+    returnPct: 'Nominal return (annual, %)',
+    inflation: 'Inflation (annual, %)',
+    ageBand: 'Annual cash flow by age (today’s JPY)',
+    fromAge: 'Starting age',
+    inflow: 'Inflow',
+    outflow: 'Outflow',
+    addBand: 'Add age band',
+    remove: 'Remove',
+    save: 'Save settings',
+    saved: 'Saved.',
+    invalid: 'Check your entries. Age bands cannot repeat an age.',
+    failed:
+      'Could not save. Your last saved settings remain in use. Please try again.',
+    details: 'Assumptions and calculation',
+    expectancy: `Life expectancy at birth, ${LIFE_EXPECTANCY} years, is the shared benchmark age (Japan, both sexes, ${LIFE_DATA_YEAR}). It is not an individual death prediction.`,
+    source: 'Source',
+    endBalance: 'Assets at benchmark age (today’s JPY)',
+    shortfall: 'Potential shortfall age',
+    trajectory: 'View asset trajectory',
+    age: 'Age',
+    balance: 'Assets (today’s JPY)',
+    peopleHours: 'Time with loved ones',
+    workHours: 'Time spent working',
+    annual: 'yr',
+    optional: 'Optional',
+    periodEnded: 'Projection period ended',
+    currentAssets: 'Current assets',
   },
 };
-
+type DraftBand = {
+  fromAge: string;
+  annualInflow: string;
+  annualOutflow: string;
+};
 type Draft = {
   birthDate: string;
-  lifespan: string;
-  items: MetricKey[];
-  spring: MonthDay;
-  summer: MonthDay;
+  peopleHours: string;
+  workHours: string;
+  workEndAge: string;
+  assets: string;
+  returnPct: string;
+  inflation: string;
+  bands: DraftBand[];
+  financeEnabled: boolean;
 };
 
 export function mountPhone(
@@ -138,207 +167,306 @@ export function mountPhone(
   },
 ): void {
   let language = options.settings?.language ?? options.language;
-  const draft: Draft = options.settings
-    ? {
-        birthDate: options.settings.birthDate,
-        lifespan: String(options.settings.lifespan),
-        items: [...options.settings.items],
-        spring: { ...options.settings.spring },
-        summer: { ...options.settings.summer },
-      }
-    : {
-        birthDate: '',
-        lifespan: '',
-        items: [...METRIC_KEYS],
-        spring: { ...DEFAULT_SPRING },
-        summer: { ...DEFAULT_SUMMER },
-      };
-  let saved = options.settings;
-  let message = '';
-  let busy = false;
-  let results: HTMLElement;
-  const openDisclosures = new Set<string>();
-
-  function refreshResults(): void {
-    const content = saved
-      ? renderResults(saved, language, options.today())
-      : '';
-    if (results.innerHTML !== content) results.innerHTML = content;
-  }
-
-  function render(): void {
-    const text = labels[language];
+  const saved = { current: options.settings };
+  const draft: Draft = {
+    birthDate: options.settings?.birthDate ?? '',
+    peopleHours:
+      options.settings?.peopleHoursPerWeek == null
+        ? ''
+        : String(options.settings.peopleHoursPerWeek),
+    workHours:
+      options.settings?.workHoursPerWeek == null
+        ? ''
+        : String(options.settings.workHoursPerWeek),
+    workEndAge:
+      options.settings?.workEndAge == null
+        ? ''
+        : String(options.settings.workEndAge),
+    assets: options.settings?.finance
+      ? String(options.settings.finance.assets)
+      : '',
+    returnPct: options.settings?.finance
+      ? String(options.settings.finance.annualReturnPct)
+      : '',
+    inflation: options.settings?.finance
+      ? String(options.settings.finance.inflationPct)
+      : '',
+    bands: options.settings?.finance
+      ? options.settings.finance.bands.map((b) => ({
+          fromAge: String(b.fromAge),
+          annualInflow: String(b.annualInflow),
+          annualOutflow: String(b.annualOutflow),
+        }))
+      : [],
+    financeEnabled: !!options.settings?.finance,
+  };
+  let busy = false,
+    message = '';
+  const open = new Set<string>();
+  const t = () => copy[language];
+  function render() {
+    const c = t();
     document.documentElement.lang = language;
-    const wasOpen = (key: string) => (openDisclosures.has(key) ? 'open' : '');
-    root.innerHTML = `<main class="memento-phone"><header><h1>${text.title}</h1><label class="memento-language"><span class="visually-hidden">${text.language}</span><select name="language" aria-label="${text.language}" ${busy ? 'disabled' : ''}><option value="en" ${language === 'en' ? 'selected' : ''}>EN</option><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option></select></label></header>
-      <form novalidate><div class="memento-primary"><label>${text.birth}<span class="memento-date-wrap"><input name="birthDate" type="date" value="${escapeHtml(draft.birthDate)}" aria-label="${text.birth}" required ${busy ? 'disabled' : ''}><span class="memento-date-hint" aria-hidden="true">${text.dateHint}</span></span></label>
-      <label>${text.lifespan}<input name="lifespan" type="number" min="1" step="1" value="${escapeHtml(draft.lifespan)}" required ${busy ? 'disabled' : ''}></label></div>
-      <p class="memento-premise">${text.premise}</p>
-      <details class="memento-disclosure" data-disclosure="items" ${wasOpen('items')}><summary><span>${text.items}</span><span class="memento-summary-value">${text.itemSummary(draft.items.length)}</span></summary><div class="memento-item-grid">${METRIC_KEYS.map((key) => `<label class="memento-check"><input type="checkbox" name="items" value="${key}" ${draft.items.includes(key) ? 'checked' : ''} ${busy ? 'disabled' : ''}><span>${metricLabels[language][key]}</span></label>`).join('')}</div></details>
-      <details class="memento-disclosure" data-disclosure="seasons" ${wasOpen('seasons')}><summary><span>${language === 'ja' ? '季節の基準日' : 'Season dates'}</span><span class="memento-summary-value">${text.seasonSummary(draft.spring, draft.summer)}</span></summary><div class="memento-season-grid">${seasonControl('spring', text.spring, draft.spring, language, busy)}${seasonControl('summer', text.summer, draft.summer, language, busy)}</div><p class="memento-definitions">${text.definitions}</p></details>
-      <button type="submit" ${busy ? 'disabled' : ''}>${text.save}</button><p class="memento-status" role="status" aria-live="polite">${message}</p></form>
-      <section class="memento-results" aria-live="polite"></section></main>`;
-    results = root.querySelector<HTMLElement>('.memento-results')!;
+    const p = summary();
+    const fmt = new Intl.NumberFormat(language === 'ja' ? 'ja-JP' : 'en-US', {
+      maximumFractionDigits: 0,
+    });
+    const cards = cardsMarkup(p, fmt, c);
+    root.innerHTML = `<main class="mm-phone"><header><h1>${c.title}</h1><label class="mm-language"><span class="sr-only">${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label></header>${cards}${p?.finance ? financeResult(p.finance, language, c, fmt) : ''}<form novalidate><details data-key="profile" ${open.has('profile') ? 'open' : ''}><summary>${c.profile}</summary><label>${c.birth}<input name="birthDate" type="date" value="${escape(draft.birthDate)}" required></label></details><details data-key="time" ${open.has('time') ? 'open' : ''}><summary>${c.time}</summary><fieldset><legend>${c.people}</legend>${numberField('peopleHours', c.hoursWeek, draft.peopleHours, '0', '168')}</fieldset><fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${numberField('workEndAge', c.endAge, draft.workEndAge, '0', String(MAX_PROJECTION_AGE))}</fieldset><p class="mm-note">${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p></details><details data-key="finance" ${open.has('finance') ? 'open' : ''}><summary>${c.finance}</summary><label class="mm-toggle"><input name="financeEnabled" type="checkbox" ${draft.financeEnabled ? 'checked' : ''}>${c.optional}</label><p class="mm-note">${language === 'ja' ? '基準年齢時点の資産を、現在の円で試算します。設定するまで金額は表示しません。' : 'The benchmark-age balance is shown in today’s JPY. No estimate appears until you enter assumptions.'}</p><div class="mm-finance-fields" ${draft.financeEnabled ? '' : 'hidden'}>${numberField('assets', c.assets, draft.assets, '0', String(MAX_FINANCE_YEN))}${numberField('returnPct', c.returnPct, draft.returnPct, String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT))}${numberField('inflation', c.inflation, draft.inflation, String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT))}<h3>${c.ageBand}</h3><div class="mm-bands">${draft.bands.map((b, i) => bandFields(b, i, c)).join('')}</div><button type="button" class="mm-add">＋ ${c.addBand}</button></div></details><button class="mm-save" type="submit" ${busy ? 'disabled' : ''}>${c.save}</button><p role="status" aria-live="polite" class="mm-message">${escape(message)}</p></form><details class="mm-method"><summary>${c.details}</summary><p>${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力した週あたりの時間を基準年齢まで積算した概算です。' : 'Time figures extend your weekly inputs to the benchmark age.'}</p></details></main>`;
+    if (busy)
+      root
+        .querySelectorAll<
+          HTMLInputElement | HTMLSelectElement | HTMLButtonElement
+        >('input,select,button')
+        .forEach((el) => (el.disabled = true));
     root
-      .querySelectorAll<HTMLDetailsElement>('.memento-disclosure')
-      .forEach((details) => {
-        if (details.open) openDisclosures.add(details.dataset.disclosure ?? '');
-        details.addEventListener('toggle', () => {
-          const key = details.dataset.disclosure ?? '';
-          if (details.open) openDisclosures.add(key);
-          else openDisclosures.delete(key);
-        });
-      });
-    root.querySelectorAll<HTMLInputElement>('input').forEach((input) =>
-      input.addEventListener('input', () => {
-        const form = root.querySelector('form')!;
-        collect(form);
-        const count = root.querySelector('.memento-summary-value');
-        if (count) count.textContent = text.itemSummary(draft.items.length);
-        const summaries = root.querySelectorAll<HTMLElement>(
-          '.memento-summary-value',
-        );
-        if (summaries[1])
-          summaries[1].textContent = text.seasonSummary(
-            draft.spring,
-            draft.summer,
-          );
-      }),
-    );
-    refreshResults();
+      .querySelectorAll<HTMLDetailsElement>('details[data-key]')
+      .forEach((d) =>
+        d.addEventListener('toggle', () =>
+          d.open ? open.add(d.dataset.key!) : open.delete(d.dataset.key!),
+        ),
+      );
+    if (!draft.birthDate)
+      root.querySelector<HTMLDetailsElement>('[data-key="profile"]')!.open =
+        true;
     const form = root.querySelector('form')!;
+    form.addEventListener('input', () => collect(form));
+    form.addEventListener('change', () => {
+      collect(form);
+      const field = root.querySelector<HTMLElement>('.mm-finance-fields');
+      if (field) field.hidden = !draft.financeEnabled;
+    });
     root
-      .querySelector<HTMLSelectElement>('[name="language"]')!
-      .addEventListener('change', (event) => {
-        const focusedName = (document.activeElement as HTMLSelectElement | null)
-          ?.name;
+      .querySelector<HTMLSelectElement>('[name=language]')!
+      .addEventListener('change', (e) => {
         collect(form);
-        language = (event.currentTarget as HTMLSelectElement).value as Language;
+        language = (e.currentTarget as HTMLSelectElement).value as Language;
         render();
-        if (focusedName)
-          root.querySelector<HTMLElement>(`[name="${focusedName}"]`)?.focus();
       });
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
+    root.querySelector('.mm-add')?.addEventListener('click', () => {
+      collect(form);
+      const age = summary()?.currentAge;
+      draft.bands.push({
+        fromAge: String(Math.floor(age ?? 0)),
+        annualInflow: '',
+        annualOutflow: '',
+      });
+      open.add('finance');
+      render();
+    });
+    form.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement;
+      const index = target.dataset.remove;
+      if (index !== undefined) {
+        collect(form);
+        draft.bands.splice(Number(index), 1);
+        render();
+      }
+    });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
       void submit(form);
     });
   }
-
-  function collect(form: HTMLFormElement): void {
-    const data = new FormData(form);
-    draft.birthDate = String(data.get('birthDate') ?? '');
-    draft.lifespan = String(data.get('lifespan') ?? '');
-    draft.items = data.getAll('items').map(String) as MetricKey[];
-    draft.spring = {
-      month: Number(data.get('springMonth')),
-      day: Number(data.get('springDay')),
-    };
-    draft.summer = {
-      month: Number(data.get('summerMonth')),
-      day: Number(data.get('summerDay')),
-    };
+  function collect(form: HTMLFormElement) {
+    const d = new FormData(form);
+    draft.birthDate = String(d.get('birthDate') ?? '');
+    draft.peopleHours = String(d.get('peopleHours') ?? '');
+    draft.workHours = String(d.get('workHours') ?? '');
+    draft.workEndAge = String(d.get('workEndAge') ?? '');
+    draft.assets = String(d.get('assets') ?? '');
+    draft.returnPct = String(d.get('returnPct') ?? '');
+    draft.inflation = String(d.get('inflation') ?? '');
+    draft.financeEnabled = d.get('financeEnabled') === 'on';
+    draft.bands = draft.bands.map((_, i) => ({
+      fromAge: String(d.get(`fromAge-${i}`) ?? ''),
+      annualInflow: String(d.get(`inflow-${i}`) ?? ''),
+      annualOutflow: String(d.get(`outflow-${i}`) ?? ''),
+    }));
   }
-
-  async function submit(form: HTMLFormElement): Promise<void> {
+  async function submit(form: HTMLFormElement) {
     collect(form);
-    const lifespan = Number(draft.lifespan);
-    const today = options.today();
-    if (
-      !isBirthDate(draft.birthDate, today) ||
-      !isLifespan(draft.birthDate, lifespan) ||
-      !draft.items.length ||
-      !isMonthDay(draft.spring) ||
-      !isMonthDay(draft.summer)
-    ) {
-      message = labels[language].invalid;
-      const invalidField = !isBirthDate(draft.birthDate, today)
-        ? 'birthDate'
-        : !isLifespan(draft.birthDate, lifespan)
-          ? 'lifespan'
-          : !draft.items.length
-            ? 'items'
-            : !isMonthDay(draft.spring)
-              ? 'springMonth'
-              : 'summerMonth';
-      const invalidSection =
-        invalidField === 'items'
-          ? 'items'
-          : ['springMonth', 'summerMonth'].includes(invalidField)
-            ? 'seasons'
-            : '';
+    const bands = draft.bands.map((b) => ({
+      fromAge: Number(b.fromAge),
+      annualInflow: Number(b.annualInflow),
+      annualOutflow: Number(b.annualOutflow),
+    }));
+    const finance: FinanceSettings | null = draft.financeEnabled
+      ? {
+          assets: Number(draft.assets),
+          annualReturnPct: Number(draft.returnPct),
+          inflationPct: Number(draft.inflation),
+          bands,
+        }
+      : null;
+    const financeComplete =
+      !draft.financeEnabled ||
+      (draft.assets.trim() !== '' &&
+        draft.returnPct.trim() !== '' &&
+        draft.inflation.trim() !== '' &&
+        draft.bands.every(
+          (b) =>
+            b.fromAge !== '' && b.annualInflow !== '' && b.annualOutflow !== '',
+        ));
+    const next = financeComplete
+      ? validateSettings(
+          {
+            birthDate: draft.birthDate,
+            language,
+            peopleHoursPerWeek: nullable(draft.peopleHours),
+            workHoursPerWeek: nullable(draft.workHours),
+            workEndAge: nullable(draft.workEndAge),
+            finance,
+          },
+          options.today(),
+        )
+      : null;
+    if (!next) {
+      message = t().invalid;
+      const section = !isBirthDate(draft.birthDate, options.today())
+        ? 'profile'
+        : !validTimeDraft(draft)
+          ? 'time'
+          : 'finance';
+      open.add(section);
       render();
-      if (invalidSection) {
-        openDisclosures.add(invalidSection);
-        root.querySelector<HTMLDetailsElement>(
-          `[data-disclosure="${invalidSection}"]`,
-        )!.open = true;
-      }
-      root.querySelector<HTMLInputElement>(`[name="${invalidField}"]`)?.focus();
+      const target =
+        section === 'profile'
+          ? root.querySelector<HTMLInputElement>('[name="birthDate"]')
+          : section === 'time'
+            ? root.querySelector<HTMLInputElement>(
+                `[name="${invalidTimeField(draft)}"]`,
+              )
+            : (root.querySelector<HTMLInputElement>('[name="assets"]') ??
+              root.querySelector<HTMLInputElement>('[name^="fromAge-"]'));
+      target?.focus();
       return;
     }
-    const next: Settings = {
-      ...draft,
-      items: [...draft.items],
-      spring: { ...draft.spring },
-      summer: { ...draft.summer },
-      lifespan,
-      language,
-    };
     busy = true;
     render();
     try {
       await options.save(next);
-      saved = next;
-      message = labels[language].saved;
+      saved.current = next;
+      message = t().saved;
     } catch {
-      message = labels[language].failed;
+      message = t().failed;
     } finally {
       busy = false;
+      render();
     }
-    render();
   }
-
+  function summary() {
+    return saved.current &&
+      isBirthDate(saved.current.birthDate, options.today())
+      ? calculateProjection(saved.current, options.today())
+      : null;
+  }
+  function refresh() {
+    const p = summary();
+    const number = new Intl.NumberFormat(
+      language === 'ja' ? 'ja-JP' : 'en-US',
+      { maximumFractionDigits: 0 },
+    );
+    const section = root.querySelector('.mm-cards');
+    if (section) section.outerHTML = cardsMarkup(p, number, t());
+    const result = root.querySelector('.mm-finance-result');
+    if (result)
+      result.outerHTML = p?.finance
+        ? financeResult(p.finance, language, t(), number)
+        : '';
+  }
   render();
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') refreshResults();
+    if (document.visibilityState === 'visible') refresh();
   });
-  window.addEventListener('pageshow', refreshResults);
+  window.addEventListener('pageshow', refresh);
 }
 
-function seasonControl(
-  name: 'spring' | 'summer',
+function cardsMarkup(
+  p: ReturnType<typeof calculateProjection> | null,
+  fmt: Intl.NumberFormat,
+  c: Copy,
+) {
+  const ended = p?.remainingDays === 0;
+  return `<section class="mm-cards" aria-label="${c.title}">${card(c.people, p?.peopleHours == null ? '—' : `${fmt.format(p.peopleHours)} h`, ended ? c.periodEnded : c.peopleHours)}${card(c.work, p?.workHours == null ? '—' : `${fmt.format(p.workHours)} h`, ended ? c.periodEnded : c.workHours)}${card(c.money, p?.finance ? formatMoney(p.finance.endBalance, fmt) : '—', ended && p?.finance ? c.currentAssets : c.money)}</section>`;
+}
+function card(title: string, value: string, subtitle: string) {
+  return `<article class="mm-card"><span>${escape(title)}</span><strong>${escape(value)}</strong><small>${escape(subtitle)}</small></article>`;
+}
+function formatMoney(value: number, fmt: Intl.NumberFormat) {
+  return `${fmt.format(Math.round(value))}円`;
+}
+function numberField(
+  name: string,
   label: string,
-  value: MonthDay,
-  language: Language,
-  busy: boolean,
-): string {
-  const text = labels[language];
-  return `<fieldset class="memento-season" ${busy ? 'disabled' : ''}><legend>${label}</legend><label>${text.month}<input name="${name}Month" type="number" min="1" max="12" value="${value.month}" required></label><label>${text.day}<input name="${name}Day" type="number" min="1" max="31" value="${value.day}" required></label></fieldset>`;
+  value: string,
+  min: string,
+  max?: string,
+) {
+  return `<label>${escape(label)}<input name="${name}" type="number" inputmode="decimal" min="${min}" ${max ? `max="${max}"` : ''} step="any" value="${escape(value)}"></label>`;
 }
-
-function renderResults(
-  settings: Settings,
+function bandFields(b: DraftBand, i: number, c: Copy) {
+  return `<fieldset class="mm-band"><legend>${c.fromAge} ${i + 1}</legend>${numberField(`fromAge-${i}`, c.fromAge, b.fromAge, '0', String(MAX_PROJECTION_AGE))}${numberField(`inflow-${i}`, c.inflow, b.annualInflow, '0', String(MAX_FINANCE_YEN))}${numberField(`outflow-${i}`, c.outflow, b.annualOutflow, '0', String(MAX_FINANCE_YEN))}<button type="button" data-remove="${i}" aria-label="${c.remove}">${c.remove}</button></fieldset>`;
+}
+function financeResult(
+  finance: NonNullable<ReturnType<typeof calculateProjection>['finance']>,
   language: Language,
-  today: string,
-): string {
-  if (!isBirthDate(settings.birthDate, today)) return '';
-  const result: Metrics = calculateMetrics({ ...settings, today });
-  const labelsForLanguage = metricLabels[language];
-  const locale = language === 'ja' ? 'ja-JP' : 'en-US';
-  const integer = new Intl.NumberFormat(locale);
-  const percent = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
+  c: Copy,
+  fmt: Intl.NumberFormat,
+) {
+  const ages = new Intl.NumberFormat(language === 'ja' ? 'ja-JP' : 'en-US', {
+    maximumFractionDigits: 2,
   });
-  return `<h2>${labels[language].result}</h2><dl>${settings.items.map((key) => `<div><dt>${labelsForLanguage[key]}</dt><dd>${key === 'elapsedPercent' ? `${percent.format(result[key])}%` : integer.format(result[key])}</dd></div>`).join('')}</dl>`;
+  const short =
+    finance.firstShortfallAge === null
+      ? '—'
+      : ages.format(finance.firstShortfallAge);
+  const rows = finance.points
+    .map(
+      (p) =>
+        `<tr><th scope="row">${ages.format(p.age)}</th><td>${fmt.format(Math.round(p.balance))}</td></tr>`,
+    )
+    .join('');
+  return `<section class="mm-finance-result"><p>${language === 'ja' ? '不足の計算では借入金利を仮定しません。' : 'Deficits do not assume loan interest.'}</p><p>${language === 'ja' ? '入出金は各年齢区間の終わりに反映します。' : 'Cash flows apply at the end of each age interval.'}</p><p>${c.shortfall}<strong>${short}</strong></p><details><summary>${c.trajectory}</summary><div class="mm-table-wrap"><table><thead><tr><th>${c.age}</th><th>${c.balance}</th></tr></thead><tbody>${rows}</tbody></table></div></details></section>`;
 }
-
-function escapeHtml(value: string): string {
+function nullable(value: string): number | null {
+  return value.trim() === '' ? null : Number(value);
+}
+function validTimeDraft(draft: Draft): boolean {
+  const people = nullable(draft.peopleHours);
+  const work = nullable(draft.workHours);
+  const endAge = nullable(draft.workEndAge);
+  const validHours = (value: number | null) =>
+    value === null || (Number.isFinite(value) && value >= 0 && value <= 168);
+  return (
+    validHours(people) &&
+    validHours(work) &&
+    (people === null || work === null || people + work <= 168) &&
+    (endAge === null ||
+      (Number.isInteger(endAge) && endAge >= 0 && endAge <= MAX_PROJECTION_AGE))
+  );
+}
+function invalidTimeField(draft: Draft): string {
+  const people = nullable(draft.peopleHours);
+  const work = nullable(draft.workHours);
+  const endAge = nullable(draft.workEndAge);
+  if (
+    people !== null &&
+    (!Number.isFinite(people) || people < 0 || people > 168)
+  )
+    return 'peopleHours';
+  if (work !== null && (!Number.isFinite(work) || work < 0 || work > 168))
+    return 'workHours';
+  if (endAge !== null && (!Number.isInteger(endAge) || endAge < 0))
+    return 'workEndAge';
+  return 'workHours';
+}
+function escape(value: string): string {
   return value.replace(
     /[&<>"']/g,
-    (char) =>
+    (c) =>
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
-        char
+        c
       ]!,
   );
 }

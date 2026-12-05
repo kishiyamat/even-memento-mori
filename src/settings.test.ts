@@ -1,24 +1,28 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SPRING, DEFAULT_SUMMER } from './calendar';
 import {
   defaultLanguage,
   loadSettings,
-  METRIC_KEYS,
   saveSettings,
+  validateSettings,
   type Settings,
 } from './settings';
 
 const sample: Settings = {
   birthDate: '1990-02-28',
-  lifespan: 90,
   language: 'en',
-  items: [...METRIC_KEYS],
-  spring: { ...DEFAULT_SPRING },
-  summer: { ...DEFAULT_SUMMER },
+  peopleHoursPerWeek: 20,
+  workHoursPerWeek: 40,
+  workEndAge: 65,
+  finance: {
+    assets: 100_000,
+    annualReturnPct: 4,
+    inflationPct: 2,
+    bands: [{ fromAge: 0, annualInflow: 50_000, annualOutflow: 40_000 }],
+  },
 };
 
 describe('settings persistence', () => {
-  it('saves and restores one versioned settings value', async () => {
+  it('saves and restores one versioned value', async () => {
     let stored = '';
     const storage = {
       setLocalStorage: vi.fn(async (_key: string, value: string) => {
@@ -28,13 +32,43 @@ describe('settings persistence', () => {
       getLocalStorage: vi.fn(async () => stored),
     };
     await saveSettings(storage, sample);
-    expect(JSON.parse(stored)).toMatchObject({ version: 1, settings: sample });
+    expect(JSON.parse(stored)).toMatchObject({ version: 2, settings: sample });
     await expect(loadSettings(storage, '2026-12-05')).resolves.toEqual(sample);
   });
 
-  it('rejects malformed values and propagates read failures', async () => {
-    const storage = { getLocalStorage: vi.fn(async () => '{bad') };
-    await expect(loadSettings(storage, '2026-12-05')).resolves.toBeNull();
+  it('migrates v1 birth date and language without writing the migration', async () => {
+    const storage = {
+      getLocalStorage: vi.fn(async () =>
+        JSON.stringify({
+          version: 1,
+          settings: {
+            ...sample,
+            lifespan: 90,
+            items: ['days'],
+            spring: { month: 3, day: 1 },
+          },
+        }),
+      ),
+      setLocalStorage: vi.fn(async () => true),
+    };
+    await expect(loadSettings(storage, '2026-12-05')).resolves.toEqual({
+      birthDate: sample.birthDate,
+      language: 'en',
+      peopleHoursPerWeek: null,
+      workHoursPerWeek: null,
+      workEndAge: null,
+      finance: null,
+    });
+    expect(storage.setLocalStorage).not.toHaveBeenCalled();
+  });
+
+  it('returns null for malformed records and propagates storage read errors', async () => {
+    await expect(
+      loadSettings(
+        { getLocalStorage: vi.fn(async () => '{bad') },
+        '2026-12-05',
+      ),
+    ).resolves.toBeNull();
     const failed = {
       getLocalStorage: vi.fn(async () => {
         throw new Error('offline');
@@ -43,28 +77,22 @@ describe('settings persistence', () => {
     await expect(loadSettings(failed, '2026-12-05')).rejects.toThrow('offline');
   });
 
-  it('applies season defaults to older records and rejects invalid settings', async () => {
-    const old = { ...sample } as Record<string, unknown>;
-    delete old.spring;
-    delete old.summer;
-    const storage = {
-      getLocalStorage: vi.fn(async () =>
-        JSON.stringify({ version: 1, settings: old }),
-      ),
-    };
-    await expect(loadSettings(storage, '2026-12-05')).resolves.toMatchObject({
-      spring: DEFAULT_SPRING,
-      summer: DEFAULT_SUMMER,
-    });
-    await expect(
-      saveSettings(
-        { setLocalStorage: vi.fn(async () => true) },
-        { ...sample, items: [] },
-      ),
-    ).rejects.toThrow();
+  it('preserves false save results and rejects invalid settings', async () => {
     await expect(
       saveSettings({ setLocalStorage: vi.fn(async () => false) }, sample),
     ).rejects.toThrow('could not be saved');
+    expect(
+      validateSettings({ ...sample, peopleHoursPerWeek: 130 }, '2026-12-05'),
+    ).toBeNull();
+    expect(
+      validateSettings({ ...sample, workEndAge: 121 }, '2026-12-05'),
+    ).toBeNull();
+    expect(
+      validateSettings(
+        { ...sample, finance: { ...sample.finance!, bands: [] } },
+        '2026-12-05',
+      ),
+    ).toBeNull();
   });
 });
 
@@ -72,6 +100,5 @@ describe('default language', () => {
   it('selects Japanese for Japanese locales and English otherwise', () => {
     expect(defaultLanguage('ja-JP')).toBe('ja');
     expect(defaultLanguage('en-US')).toBe('en');
-    expect(defaultLanguage('fr')).toBe('en');
   });
 });

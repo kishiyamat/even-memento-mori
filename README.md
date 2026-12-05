@@ -1,10 +1,10 @@
 # Memento Mori for Even G2
 
-Memento Moriは、人生の残り時間を年・月・週・日と、これから迎える季節や行事の回数で見るEven G2向けアプリです。『DIE WITH ZERO』p.110に登場するFinal Countdownを着想源に、自由な時間を大切な活動や経験に配分するきっかけをつくります。
+Memento Moriは、『DIE WITH ZERO』を着想源に、大切な人と過ごす時間、仕事の時間、お金を同じ時間軸で考えるEven G2向けアプリです。スマートフォンで前提を設定し、G2では3つの試算を順に確認できます。
 
-MVPではスマートフォンで生年月日と想定寿命を設定し、Even G2で残り時間と経験回数を確認できます。表示は日本語と英語を選べます。春と夏の基準日は変更でき、既定値は4月1日と7月1日です。想定寿命は計算上の仮定です。
+期間の基準は日本の出生時平均寿命84.13歳です。2024年の男女計の値を全員に共通で使います。資産の試算額は現在の物価に換算します。 [日本版死亡データベース](https://www.ipss.go.jp/p-toukei/jmd/00/STATS/E0per.txt)
 
-Settings and glasses views are available in English and Japanese. Set a date of birth and an assumed lifespan to see the time and experiences remaining under that assumption. Spring and summer dates are configurable.
+Memento Mori helps you reflect on time with loved ones, work, and money. The phone and glasses support English and Japanese. The planning horizon uses Japan’s 2024 life expectancy at birth for both sexes, and projected balances are expressed in today’s yen.
 
 ## セットアップと確認
 
@@ -27,10 +27,10 @@ npm run build
 
 ## G2での確認
 
-1. G2とR1をペアリングし、Even RealitiesアプリでDeveloper Modeを有効にします。
+1. G2とR1をペアリングし、Even Realitiesアプリでプロトタイプモードを開けるようにします。
 2. スマートフォンと同じLAN上のPCで `npm run dev -- --host 0.0.0.0` を実行します。
-3. `npx evenhub qr --url "http://<PCのLAN IP>:5173"` を実行し、Even HubからQRコードを読み取ります。
-4. スマートフォンで設定を保存し、グラスで残り日数などを確認します。R1の上下スクロールでページを送り、ダブルタップでシステム終了確認を開きます。
+3. `npx evenhub qr --url "http://<PCのLAN IP>:5173"` を実行し、Even HubのプロトタイプモードでQRコードを読み取ります。
+4. スマートフォンで設定を保存し、グラスで大切な人と過ごす時間、仕事の時間、資産の試算額を確認します。R1の上下スクロールでページを送り、ダブルタップでシステム終了確認を開きます。
 5. 日英の視認性、設定の復元、日付変更後の表示を確認します。オフラインとiPhoneロック中の起動・操作は配布ビルドで確認します。使用バージョンと結果を記録してください。
 
 開発者ポータルのPrivate build用パッケージは `npm run pack` で `out.ehpk` に生成できます。
@@ -39,11 +39,11 @@ npm run build
 
 ## 開発者向けノート
 
-- `src/calendar.ts` は暦日を受け取って残り時間と経験回数を計算します。端末の現地日付は呼び出し側で取得します。月末、うるう年、終了日の扱いは設計書に記載しています。 [設計書](docs/design.md)
-- `src/settings.ts` は設定をバージョン付きJSONとしてEven Hub SDKのローカルストレージに保存します。`src/phone.ts` がスマートフォンの設定画面、`src/glasses.ts` がG2の描画とR1イベントを担当します。テストや不具合報告には架空の生年月日を使ってください。
-- `npm run check` でCIと同じLint、整形、型検査、単体テスト、ビルドを実行できます。MVP v0.1.0では単体テスト24件と、模擬ブリッジを使ったChromiumでの日英切り替え、設定復元、日付変更、画面操作の確認が通過しました。 [MVPのCI結果](https://github.com/kishiyamat/even-memento-mori/actions/runs/47491839561)
+- `src/projection.ts` は共通の基準年齢から時間を、`src/finance.ts` は年齢帯ごとの入出金から資産推移を試算します。現地日付は呼び出し側で取得します。 [設計書](docs/design.md)
+- `src/settings.ts` は設定をバージョン付きJSONとしてEven Hub SDKのローカルストレージに保存します。`src/phone.ts` がスマートフォンの設定画面、`src/glasses.ts` がG2の描画とR1イベントを担当します。テストや不具合報告には架空の生年月日と金額を使ってください。
+- `npm run check` でCIと同じLint、整形、型検査、単体テスト、ビルドを実行できます。
 - 公式シミュレーターはCloud環境でWebKitの実行ファイルがシステムの固定パスに必要なため、描画確認が未完了です。G2・R1実機、Private build、Betaの結果は、アプリ版・ファームウェア版・検証モードを添えて記録してください。iPhoneロック中の検証にはBetaビルドを使用します。 [実機検証Issue #6](https://github.com/kishiyamat/even-memento-mori/issues/6)
-- `npm run pack` で生成した `.ehpk` をPrivate buildとしてアップロードするには、Even Hubの開発者アカウントが必要です。CLI経由で作業する場合は `npx evenhub self-check` で認証状態を確認できます。v0.1.0が要求するEven Realitiesアプリの最低バージョンは `2.2.10` です。
+- `npm run pack` で生成した `.ehpk` をPrivate buildとしてアップロードするには、Even Hubの開発者アカウントが必要です。CLI経由で作業する場合は `npx evenhub self-check` で認証状態を確認できます。Even Realitiesアプリの最低バージョンは `2.2.10` です。
 
 ## 開発フロー
 

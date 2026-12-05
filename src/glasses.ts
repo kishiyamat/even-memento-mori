@@ -1,20 +1,15 @@
 import {
   CreateStartUpPageContainer,
   OsEventTypeList,
-  TextContainerProperty,
-  TextContainerUpgrade,
   RebuildPageContainer,
   StartUpPageCreateResult,
+  TextContainerProperty,
+  TextContainerUpgrade,
   type EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import { calculateMetrics, type Metrics } from './calendar';
-import {
-  METRIC_KEYS,
-  type Language,
-  type MetricKey,
-  type Settings,
-} from './settings';
+import { calculateProjection, LIFE_EXPECTANCY } from './projection';
+import type { Language, Settings } from './settings';
 
 type GlassesOptions = {
   getSettings: () => Settings | null;
@@ -22,179 +17,174 @@ type GlassesOptions = {
   today: () => string;
 };
 
-type View = { title: string; rows: Array<[MetricKey, number]> };
+type Page = { title: string; value: string };
 
-const names: Record<Language, Record<MetricKey, string>> = {
+const copy = {
   en: {
-    days: 'Days left',
-    years: 'Years',
-    months: 'Months',
-    weeks: 'Weeks',
-    elapsedPercent: 'Life elapsed',
-    weekends: 'Weekends',
-    springs: 'Springs',
-    summers: 'Summers',
-    christmases: 'Christmases',
-    birthdays: 'Birthdays',
-    newYears: 'New Year days',
+    setupTitle: 'MEMENTO MORI',
+    setup: 'Set up your profile\nin the phone app',
+    people: 'LOVED ONES',
+    work: 'WORK',
+    money: 'MONEY',
+    hours: 'hours',
+    benchmarkBalance: `Projected balance at ${LIFE_EXPECTANCY} • JPY today`,
+    currentAssets: 'Current assets • JPY today',
+    periodEnded: 'Projection period ended',
+    configure: 'Set up in phone app',
   },
   ja: {
-    days: '残り日数',
-    years: '年',
-    months: 'か月',
-    weeks: '週',
-    elapsedPercent: '経過率',
-    weekends: '週末',
-    springs: '春',
-    summers: '夏',
-    christmases: 'クリスマス',
-    birthdays: '誕生日',
-    newYears: '年始',
-  },
-};
-
-const messages = {
-  en: {
-    title: 'MEMENTO MORI',
-    setup: 'Set your dates\nin the phone app',
-    note: 'A personal estimate,\nnot a prediction',
-  },
-  ja: {
-    title: 'MEMENTO MORI',
+    setupTitle: 'MEMENTO MORI',
     setup: 'スマートフォンで\n設定してください',
-    note: '計算上の目安です\n死亡日の予測ではありません',
+    people: '大切な人',
+    work: '仕事',
+    money: 'お金',
+    hours: '時間',
+    benchmarkBalance: `${LIFE_EXPECTANCY}歳時点の試算残高・現在の円`,
+    currentAssets: '現在の資産・現在の円',
+    periodEnded: '試算期間終了',
+    configure: 'スマートフォンで設定',
   },
 } as const;
 
-function makeViews(
+function formatNumber(value: number, language: Language): string {
+  return Math.round(value).toLocaleString(language);
+}
+
+function formatMoney(value: number, language: Language): string {
+  const amount = Math.round(Math.abs(value)).toLocaleString(language);
+  return `${value < 0 ? '−' : ''}¥${amount}`;
+}
+
+function makePages(
   settings: Settings,
-  metrics: Metrics,
+  today: string,
   language: Language,
-): View[] {
-  const keys = METRIC_KEYS.filter((key) => settings.items.includes(key));
-  const main = keys.filter((key) =>
-    ['days', 'years', 'months', 'weeks', 'elapsedPercent'].includes(key),
-  );
-  const events = keys.filter((key) => !main.includes(key));
-  const views: View[] = [];
-  if (main.includes('days'))
-    views.push({
-      title: messages[language].title,
-      rows: [['days', metrics.days]],
-    });
-  const remaining = main.filter((key) => key !== 'days');
-  for (let index = 0; index < remaining.length; index += 3) {
-    views.push({
-      title: language === 'ja' ? '残り時間' : 'Time remaining',
-      rows: remaining.slice(index, index + 3).map((key) => [key, metrics[key]]),
-    });
+): Page[] {
+  const text = copy[language];
+  let projection;
+  try {
+    projection = calculateProjection(settings, today);
+  } catch {
+    return [{ title: text.setupTitle, value: text.setup }];
   }
-  for (let index = 0; index < events.length; index += 3) {
-    views.push({
-      title: language === 'ja' ? 'これからの経験' : 'Experiences ahead',
-      rows: events.slice(index, index + 3).map((key) => [key, metrics[key]]),
-    });
+
+  const pages: Page[] = [];
+  pages.push({
+    title: text.people,
+    value:
+      projection.peopleHours === null
+        ? text.configure
+        : projection.remainingDays === 0 &&
+            settings.peopleHoursPerWeek !== null &&
+            settings.peopleHoursPerWeek > 0
+          ? text.periodEnded
+          : `${formatNumber(projection.peopleHours, language)}\n${text.hours}`,
+  });
+  pages.push({
+    title: text.work,
+    value:
+      projection.workHours === null
+        ? text.configure
+        : projection.remainingDays === 0 &&
+            settings.workHoursPerWeek !== 0 &&
+            settings.workEndAge !== null &&
+            settings.workEndAge > projection.currentAge
+          ? text.periodEnded
+          : `${formatNumber(projection.workHours, language)}\n${text.hours}`,
+  });
+
+  if (projection.finance === null) {
+    pages.push({ title: text.money, value: text.configure });
+  } else {
+    const isAtOrPastBenchmark = projection.remainingDays === 0;
+    const balance = isAtOrPastBenchmark
+      ? (projection.finance.points[0]?.balance ?? projection.finance.endBalance)
+      : projection.finance.endBalance;
+    const amount = formatMoney(balance, language);
+    const label = isAtOrPastBenchmark
+      ? text.currentAssets
+      : text.benchmarkBalance;
+    pages.push({ title: text.money, value: `${label}\n${amount}` });
   }
-  if (!views.length) views.push({ title: messages[language].title, rows: [] });
-  return views;
+  return pages;
+}
+
+function pageText(page: Page): string {
+  return `${page.title}\n\n${page.value}`;
 }
 
 export async function createGlasses(
   bridge: EvenAppBridge,
   options: GlassesOptions,
 ): Promise<{ refresh: () => Promise<void> }> {
-  let views: View[] = [];
-  let page = 0;
+  let pages: Page[] = [];
+  let displayedPage = 0;
   let pendingNavigation = 0;
   let sequence = Promise.resolve();
   let lastContent: string | undefined;
-  const language = () =>
-    options.getSettings()?.language ?? options.getLanguage();
+  let started = false;
 
   const render = async () => {
-    const lang = language();
     const settings = options.getSettings();
+    const language = settings?.language ?? options.getLanguage();
+    const nextPages = settings
+      ? makePages(settings, options.today(), language)
+      : [{ title: copy[language].setupTitle, value: copy[language].setup }];
     const navigation = pendingNavigation;
-    const currentViews = settings
-      ? (() => {
-          const metrics = calculateMetrics({
-            birthDate: settings.birthDate,
-            lifespan: settings.lifespan,
-            spring: settings.spring,
-            summer: settings.summer,
-            today: options.today(),
-          });
-          return makeViews(settings, metrics, lang);
-        })()
-      : [];
-    const nextViews = currentViews.length ? currentViews : views;
-    const nextPage = currentViews.length
-      ? (Math.min(page, currentViews.length - 1) +
-          (navigation % currentViews.length) +
-          currentViews.length) %
-        currentViews.length
-      : 0;
-    const text = settings
-      ? (() => {
-          const current = nextViews[nextPage];
-          const rows = current.rows
-            .map(
-              ([key, value]) =>
-                `${names[lang][key]}  ${key === 'elapsedPercent' ? `${value.toFixed(1)}%` : value.toLocaleString(lang)}`,
-            )
-            .join('\n');
-          return `${current.title}\n\n${rows}\n\n${messages[lang].note}`;
-        })()
-      : `${messages[lang].title}\n${messages[lang].setup}`;
-    if (text === lastContent) {
-      views = nextViews;
-      page = nextPage;
-      pendingNavigation -= navigation;
-      return;
-    }
-    const textObject = [
-      new TextContainerProperty({
-        xPosition: 0,
-        yPosition: 0,
-        width: 576,
-        height: 288,
-        borderWidth: 0,
-        borderColor: 0,
-        paddingLength: 8,
-        containerID: 1,
-        containerName: 'memento',
-        content: text,
-        isEventCapture: 1,
-      }),
-    ];
-    if (started) {
-      const upgraded = await bridge.textContainerUpgrade(
-        new TextContainerUpgrade({
+    const pageIndex =
+      settings === null
+        ? 0
+        : (displayedPage + (navigation % nextPages.length) + nextPages.length) %
+          nextPages.length;
+    const text = pageText(nextPages[pageIndex]);
+
+    if (text !== lastContent) {
+      const textObject = [
+        new TextContainerProperty({
+          xPosition: 0,
+          yPosition: 0,
+          width: 576,
+          height: 288,
+          borderWidth: 0,
+          borderColor: 0,
+          paddingLength: 8,
           containerID: 1,
           containerName: 'memento',
           content: text,
+          isEventCapture: 1,
         }),
-      );
-      if (!upgraded) {
-        const rebuilt = await bridge.rebuildPageContainer(
-          new RebuildPageContainer({ containerTotalNum: 1, textObject }),
+      ];
+
+      if (started) {
+        const upgraded = await bridge.textContainerUpgrade(
+          new TextContainerUpgrade({
+            containerID: 1,
+            containerName: 'memento',
+            content: text,
+          }),
         );
-        if (!rebuilt) throw new Error('Glasses text update failed');
+        if (!upgraded) {
+          const rebuilt = await bridge.rebuildPageContainer(
+            new RebuildPageContainer({ containerTotalNum: 1, textObject }),
+          );
+          if (!rebuilt) throw new Error('Glasses text update failed');
+        }
+      } else {
+        const result = await bridge.createStartUpPageContainer(
+          new CreateStartUpPageContainer({ containerTotalNum: 1, textObject }),
+        );
+        if (result !== StartUpPageCreateResult.success)
+          throw new Error(`Glasses startup failed (${result})`);
+        started = true;
       }
-    } else {
-      const result = await bridge.createStartUpPageContainer(
-        new CreateStartUpPageContainer({ containerTotalNum: 1, textObject }),
-      );
-      if (result !== StartUpPageCreateResult.success)
-        throw new Error(`Glasses startup failed (${result})`);
-      started = true;
+      lastContent = text;
     }
-    lastContent = text;
-    views = nextViews;
-    page = nextPage;
+
+    pages = nextPages;
+    displayedPage = pageIndex;
     pendingNavigation -= navigation;
   };
-  let started = false;
+
   const enqueue = () => {
     const pending = sequence.then(render);
     sequence = pending.then(
@@ -203,8 +193,8 @@ export async function createGlasses(
     );
     return pending;
   };
-  await enqueue();
 
+  await enqueue();
   bridge.onEvenHubEvent((event: EvenHubEvent) => {
     try {
       const eventType = event.sysEvent?.eventType ?? event.textEvent?.eventType;
@@ -214,15 +204,17 @@ export async function createGlasses(
         eventType === OsEventTypeList.SCROLL_TOP_EVENT ||
         eventType === OsEventTypeList.SCROLL_BOTTOM_EVENT
       ) {
-        if (views.length > 1)
+        if (options.getSettings() && pages.length > 1)
           pendingNavigation +=
             eventType === OsEventTypeList.SCROLL_BOTTOM_EVENT ? 1 : -1;
         void enqueue().catch(() => undefined);
-      } else if (eventType === OsEventTypeList.FOREGROUND_ENTER_EVENT)
+      } else if (eventType === OsEventTypeList.FOREGROUND_ENTER_EVENT) {
         void enqueue().catch(() => undefined);
+      }
     } catch {
       // Native event callbacks must not leak synchronous errors into the SDK.
     }
   });
+
   return { refresh: enqueue };
 }
