@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  DEFAULT_STARTING_AGE,
   defaultLanguage,
   loadSettings,
   saveSettings,
@@ -32,7 +33,7 @@ describe('settings persistence', () => {
       getLocalStorage: vi.fn(async () => stored),
     };
     await saveSettings(storage, sample);
-    expect(JSON.parse(stored)).toMatchObject({ version: 2, settings: sample });
+    expect(JSON.parse(stored)).toMatchObject({ version: 3, settings: sample });
     await expect(loadSettings(storage, '2026-12-05')).resolves.toEqual(sample);
   });
 
@@ -58,6 +59,20 @@ describe('settings persistence', () => {
       workHoursPerWeek: null,
       workEndAge: null,
       finance: null,
+    });
+    expect(storage.setLocalStorage).not.toHaveBeenCalled();
+  });
+
+  it('migrates v2 finance while requiring explicit return review', async () => {
+    const storage = {
+      getLocalStorage: vi.fn(async () =>
+        JSON.stringify({ version: 2, settings: sample }),
+      ),
+      setLocalStorage: vi.fn(async () => true),
+    };
+    await expect(loadSettings(storage, '2026-12-05')).resolves.toMatchObject({
+      finance: sample.finance,
+      financeRequiresReturnReview: true,
     });
     expect(storage.setLocalStorage).not.toHaveBeenCalled();
   });
@@ -101,4 +116,8 @@ describe('default language', () => {
     expect(defaultLanguage('ja-JP')).toBe('ja');
     expect(defaultLanguage('en-US')).toBe('en');
   });
+});
+
+it('uses 40 as the provisional default starting age', () => {
+  expect(DEFAULT_STARTING_AGE).toBe(40);
 });

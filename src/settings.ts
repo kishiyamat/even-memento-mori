@@ -10,10 +10,12 @@ export type Settings = {
   workHoursPerWeek: number | null;
   workEndAge: number | null;
   finance: FinanceSettings | null;
+  financeRequiresReturnReview?: true;
 };
 
 const STORAGE_KEY = 'memento-mori.settings';
-const VERSION = 2;
+const VERSION = 3;
+export const DEFAULT_STARTING_AGE = 40;
 
 export function validateSettings(
   value: unknown,
@@ -32,6 +34,7 @@ export function validateSettings(
   const workHoursPerWeek = candidate.workHoursPerWeek ?? null;
   const workEndAge = candidate.workEndAge ?? null;
   const finance = candidate.finance ?? null;
+  const financeRequiresReturnReview = candidate.financeRequiresReturnReview;
   const validHours = (hours: unknown): hours is number | null =>
     hours === null ||
     (typeof hours === 'number' &&
@@ -49,7 +52,9 @@ export function validateSettings(
         !Number.isInteger(workEndAge) ||
         workEndAge < 0 ||
         workEndAge > 120)) ||
-    (finance !== null && !isFinanceSettings(finance))
+    (finance !== null && !isFinanceSettings(finance)) ||
+    (financeRequiresReturnReview !== undefined &&
+      (financeRequiresReturnReview !== true || finance === null))
   )
     return null;
   return {
@@ -59,6 +64,9 @@ export function validateSettings(
     workHoursPerWeek,
     workEndAge,
     finance,
+    ...(financeRequiresReturnReview === true
+      ? { financeRequiresReturnReview: true as const }
+      : {}),
   };
 }
 
@@ -74,6 +82,20 @@ export async function loadSettings(
     const record = parsed as Record<string, unknown>;
     if (record.version === VERSION)
       return validateSettings(record.settings, today);
+    if (
+      record.version === 2 &&
+      record.settings &&
+      typeof record.settings === 'object'
+    ) {
+      const legacy = record.settings as Record<string, unknown>;
+      return validateSettings(
+        {
+          ...legacy,
+          ...(legacy.finance ? { financeRequiresReturnReview: true } : {}),
+        },
+        today,
+      );
+    }
     if (
       record.version === 1 &&
       record.settings &&

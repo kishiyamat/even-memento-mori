@@ -142,6 +142,35 @@ export function isBirthDate(value: string, today: string): boolean {
   );
 }
 
+export function ageFromBirthDate(
+  birthDate: string,
+  today: string,
+): number | null {
+  const birth = parseDate(birthDate);
+  const current = parseDate(today);
+  if (!birth || !current || toOrdinal(birth) > toOrdinal(current)) return null;
+  let age = current.year - birth.year;
+  if (
+    current.month < birth.month ||
+    (current.month === birth.month &&
+      current.day < clampDay(current.year, birth.month, birth.day))
+  )
+    age -= 1;
+  return age;
+}
+
+export function birthDateForAge(age: number, today: string): string | null {
+  const current = parseDate(today);
+  if (!current || !Number.isSafeInteger(age) || age < 0) return null;
+  const year = current.year - age;
+  if (year < 1) return null;
+  return formatDate({
+    year,
+    month: current.month,
+    day: clampDay(year, current.month, current.day),
+  });
+}
+
 export function isLifespan(birthDate: string, years: number): boolean {
   const birth = parseDate(birthDate);
   return (

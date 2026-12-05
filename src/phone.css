@@ -144,6 +144,13 @@ body {
   list-style: none;
   font-weight: 550;
 }
+.mm-phone details > summary small {
+  margin-left: auto;
+  padding-left: 0.6rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
 .mm-phone details > summary::-webkit-details-marker {
   display: none;
 }
@@ -214,6 +221,13 @@ body {
 .mm-finance-fields h3 {
   margin: 1rem 0.85rem 0.3rem;
   font-size: 0.92rem;
+}
+.mm-advanced {
+  margin-inline: 0.85rem !important;
+}
+.mm-advanced > summary {
+  min-height: 2.8rem !important;
+  padding-inline: 0.7rem !important;
 }
 .mm-band {
   border: 1px solid var(--line) !important;

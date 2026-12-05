@@ -79,7 +79,7 @@ export function calculateProjection(
   const financeAge =
     remainingDays === 0 ? Math.max(currentAge, horizonAge) : currentAge;
   const finance =
-    settings.finance === null
+    settings.finance === null || settings.financeRequiresReturnReview === true
       ? null
       : projectFinance(settings.finance, financeAge, horizonAge);
   return { currentAge, remainingDays, peopleHours, workHours, finance };

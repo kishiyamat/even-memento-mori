@@ -2,7 +2,7 @@
 
 Memento Moriは、『DIE WITH ZERO』を着想源に、大切な人と過ごす時間、仕事の時間、お金を同じ時間軸で考えるEven G2向けアプリです。スマートフォンで前提を設定し、G2では3つの試算を順に確認できます。
 
-期間の基準は日本の出生時平均寿命84.13歳です。2024年の男女計の値を全員に共通で使います。資産の試算額は現在の物価に換算します。 [日本版死亡データベース](https://www.ipss.go.jp/p-toukei/jmd/00/STATS/E0per.txt)
+期間の基準は日本の出生時平均寿命84.13歳です。2024年の男女計の値を全員に共通で使います。初期年齢の40歳は公開された主な顧客層の年齢範囲を参考にした仮の値で、変更できます。資産試算の基本入力は資産総額と税引後の期待年率です。年間の入出金は差し引きの概算額ひとつで指定でき、試算額は現在の物価に換算します。 [日本版死亡データベース](https://www.ipss.go.jp/p-toukei/jmd/00/STATS/E0per.txt)
 
 Memento Mori helps you reflect on time with loved ones, work, and money. The phone and glasses support English and Japanese. The planning horizon uses Japan’s 2024 life expectancy at birth for both sexes, and projected balances are expressed in today’s yen.
 
@@ -40,7 +40,7 @@ npm run build
 ## 開発者向けノート
 
 - `src/projection.ts` は共通の基準年齢から時間を、`src/finance.ts` は年齢帯ごとの入出金から資産推移を試算します。現地日付は呼び出し側で取得します。 [設計書](docs/design.md)
-- `src/settings.ts` は設定をバージョン付きJSONとしてEven Hub SDKのローカルストレージに保存します。`src/phone.ts` がスマートフォンの設定画面、`src/glasses.ts` がG2の描画とR1イベントを担当します。テストや不具合報告には架空の生年月日と金額を使ってください。
+- `src/settings.ts` は設定をバージョン付きJSONとしてEven Hub SDKのローカルストレージに保存します。`src/phone.ts` がスマートフォンの設定画面、`src/glasses.ts` がG2の描画とR1イベントを担当します。テストや不具合報告には架空の年齢と金額を使ってください。
 - `npm run check` でCIと同じLint、整形、型検査、単体テスト、ビルドを実行できます。
 - 公式シミュレーターはCloud環境でWebKitの実行ファイルがシステムの固定パスに必要なため、描画確認が未完了です。G2・R1実機、Private build、Betaの結果は、アプリ版・ファームウェア版・検証モードを添えて記録してください。iPhoneロック中の検証にはBetaビルドを使用します。 [実機検証Issue #6](https://github.com/kishiyamat/even-memento-mori/issues/6)
 - `npm run pack` で生成した `.ehpk` をPrivate buildとしてアップロードするには、Even Hubの開発者アカウントが必要です。CLI経由で作業する場合は `npx evenhub self-check` で認証状態を確認できます。Even Realitiesアプリの最低バージョンは `2.2.10` です。

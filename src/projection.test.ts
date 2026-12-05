@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calculateProjection, LIFE_EXPECTANCY } from './projection';
+import { ageFromBirthDate, birthDateForAge } from './calendar';
 import type { Settings } from './settings';
 
 const settings: Settings = {
@@ -62,5 +63,33 @@ describe('life projection', () => {
     );
     expect(result.remainingDays).toBe(1);
     expect(result.finance?.endBalance).toBeCloseTo(10_000);
+  });
+
+  it('does not project migrated finance until the after-tax return is reviewed', () => {
+    const result = calculateProjection(
+      {
+        ...settings,
+        finance: {
+          assets: 100_000,
+          annualReturnPct: 4,
+          inflationPct: 2,
+          bands: [{ fromAge: 0, annualInflow: 0, annualOutflow: 0 }],
+        },
+        financeRequiresReturnReview: true,
+      },
+      '2024-02-28',
+    );
+    expect(result.finance).toBeNull();
+  });
+
+  it('converts integer ages to and from leap-safe reference dates', () => {
+    expect(ageFromBirthDate('2000-02-29', '2024-02-28')).toBe(23);
+    expect(ageFromBirthDate('2000-02-29', '2024-02-29')).toBe(24);
+    expect(ageFromBirthDate('2000-02-29', '2025-02-28')).toBe(25);
+    expect(ageFromBirthDate('2025-01-01', '2024-12-31')).toBeNull();
+    expect(birthDateForAge(40, '2024-02-29')).toBe('1984-02-29');
+    expect(birthDateForAge(40, '2023-02-28')).toBe('1983-02-28');
+    expect(birthDateForAge(1.5, '2024-02-29')).toBeNull();
+    expect(birthDateForAge(3000, '2024-02-29')).toBeNull();
   });
 });
