@@ -21,6 +21,7 @@ const draft = (): Draft => ({
   bands: [{ fromAge: '', annualInflow: '', annualOutflow: '' }],
   currency: 'JPY',
   spending: [],
+  debts: [],
   inheritanceAge: '',
   inheritanceAmount: '',
   lovedOnes: [],
@@ -153,6 +154,7 @@ describe('finance draft parsing', () => {
         daysTogether: '14',
         age: '60',
         amount: '250000',
+        label: 'Trip',
       },
     ];
     const parsed = parseDraft(value, '4', '2026-01-01');
@@ -161,6 +163,7 @@ describe('finance draft parsing', () => {
       {
         age: 60,
         amount: 250_000,
+        label: 'Trip',
         purpose: 'self',
         withPerson: { initials: 'KT', relationship: 'parent' },
         daysTogether: 14,
@@ -178,6 +181,7 @@ describe('finance draft parsing', () => {
         daysTogether: '',
         age: '',
         amount: '',
+        label: '',
       },
     ];
     expect(parseDraft(value, '4', '2026-01-01').invalidSpendingRow).toBe(0);
@@ -189,8 +193,84 @@ describe('finance draft parsing', () => {
         daysTogether: '',
         age: '',
         amount: '',
+        label: '',
       },
     ];
     expect(parseDraft(value, '4', '2026-01-01').invalidSpendingRow).toBe(-1);
+  });
+
+  it('parses a named planned expense and ignores an entirely empty debt row', () => {
+    const value = draft();
+    value.spending = [
+      {
+        recipient: 'parent',
+        purpose: '',
+        person: '',
+        daysTogether: '',
+        age: '70',
+        amount: '250000',
+        label: 'Home renovation',
+      },
+    ];
+    value.debts = [
+      { label: '', principal: '', annualRatePct: '', remainingMonths: '' },
+    ];
+    const parsed = parseDraft(value, '4', '2026-01-01');
+    expect(parsed.finance.spending?.[0].label).toBe('Home renovation');
+    expect(parsed.finance.debts).toBeUndefined();
+    expect(parsed.invalidDebtRow).toBe(-1);
+    expect(parsed.invalidDebtField).toBeNull();
+  });
+
+  it('parses debts and identifies the first invalid debt field', () => {
+    const value = draft();
+    value.debts = [
+      {
+        label: 'Mortgage',
+        principal: '12,000,000',
+        annualRatePct: '1.2',
+        remainingMonths: '240',
+      },
+      { label: '', principal: '100', annualRatePct: '', remainingMonths: '12' },
+    ];
+    const parsed = parseDraft(value, '4', '2026-01-01');
+    expect(parsed.finance.debts).toEqual([
+      {
+        label: 'Mortgage',
+        principal: 12_000_000,
+        annualRatePct: 1.2,
+        remainingMonths: 240,
+      },
+    ]);
+    expect(parsed.invalidDebtRow).toBe(1);
+    expect(parsed.invalidDebtField).toBe('debtRate');
+    expect(parsed.financeIssue).toBe('debts');
+    expect(parsed.financeComplete).toBe(false);
+  });
+
+  it('rejects debt labels over 40 characters and invalid principal, rate, or term', () => {
+    const value = draft();
+    const row = {
+      label: '',
+      principal: '1',
+      annualRatePct: '0',
+      remainingMonths: '1',
+    };
+    value.debts = [{ ...row, label: 'x'.repeat(41) }];
+    expect(parseDraft(value, '4', '2026-01-01').invalidDebtField).toBe(
+      'debtLabel',
+    );
+    value.debts = [{ ...row, principal: '0' }];
+    expect(parseDraft(value, '4', '2026-01-01').invalidDebtField).toBe(
+      'debtPrincipal',
+    );
+    value.debts = [{ ...row, annualRatePct: '100.1' }];
+    expect(parseDraft(value, '4', '2026-01-01').invalidDebtField).toBe(
+      'debtRate',
+    );
+    value.debts = [{ ...row, remainingMonths: '1441' }];
+    expect(parseDraft(value, '4', '2026-01-01').invalidDebtField).toBe(
+      'debtTerm',
+    );
   });
 });

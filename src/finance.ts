@@ -24,6 +24,7 @@ export const SPENDING_RECIPIENTS = [
 ] as const;
 export type SpendingRecipient = (typeof SPENDING_RECIPIENTS)[number];
 export type PlannedSpending = FinanceEvent & {
+  label?: string;
   recipient?: SpendingRecipient;
   purpose?: SpendingPurpose;
   withPerson?: { initials: string; relationship: LovedOneRelation };
@@ -67,6 +68,14 @@ export type FinanceSettings = {
   parentSpending?: FinanceEvent;
   inheritance?: FinanceEvent;
   pension?: { startAge: number; annualAmount: number };
+  debts?: FinanceDebt[];
+};
+
+export type FinanceDebt = {
+  label?: string;
+  principal: number;
+  annualRatePct: number;
+  remainingMonths: number;
 };
 
 export type FinanceProjection = {
@@ -78,7 +87,9 @@ export type FinanceProjection = {
     investmentGain: number;
     otherNetFlow: number;
     pensionIncome: number;
+    debtPayment?: number;
   }[];
+  debtBalances?: number[];
   endBalance: number;
   firstShortfallAge: number | null;
 };
@@ -116,8 +127,39 @@ function isRate(value: unknown): value is number {
   );
 }
 
+/** Fixed nominal monthly installment for a level-payment debt. */
+export function monthlyDebtPayment(debt: FinanceDebt): number {
+  const monthlyRate = debt.annualRatePct / 1200;
+  if (monthlyRate === 0) return debt.principal / debt.remainingMonths;
+  const denominator = -Math.expm1(
+    -debt.remainingMonths * Math.log1p(monthlyRate),
+  );
+  return (debt.principal * monthlyRate) / denominator;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isFinanceDebt(value: unknown): value is FinanceDebt {
+  if (!isRecord(value)) return false;
+  return (
+    (value.label === undefined ||
+      (typeof value.label === 'string' &&
+        value.label === value.label.trim() &&
+        value.label.length > 0 &&
+        value.label.length <= 40)) &&
+    isYen(value.principal) &&
+    value.principal > 0 &&
+    typeof value.annualRatePct === 'number' &&
+    Number.isFinite(value.annualRatePct) &&
+    value.annualRatePct >= 0 &&
+    value.annualRatePct <= 100 &&
+    typeof value.remainingMonths === 'number' &&
+    Number.isSafeInteger(value.remainingMonths) &&
+    value.remainingMonths > 0 &&
+    value.remainingMonths <= 120 * 12
+  );
 }
 
 function isSpendingPurpose(value: unknown): value is SpendingPurpose {
@@ -212,8 +254,15 @@ export function isFinanceSettings(input: unknown): input is FinanceSettings {
         (value.daysTogether as number) >= 1 &&
         (value.daysTogether as number) <= 366 &&
         value.withPerson !== undefined);
+    const validLabel =
+      value.label === undefined ||
+      (typeof value.label === 'string' &&
+        value.label === value.label.trim() &&
+        value.label.length > 0 &&
+        value.label.length <= 40);
     return (
       isEvent(value) &&
+      validLabel &&
       validPurpose &&
       validRecipient &&
       (purposeProvided || hasLegacyRecipient) &&
@@ -228,7 +277,10 @@ export function isFinanceSettings(input: unknown): input is FinanceSettings {
     (candidate.parentSpending !== undefined &&
       !isEvent(candidate.parentSpending)) ||
     (candidate.inheritance !== undefined && !isEvent(candidate.inheritance)) ||
-    (candidate.pension !== undefined && !isPension(candidate.pension))
+    (candidate.pension !== undefined && !isPension(candidate.pension)) ||
+    (candidate.debts !== undefined &&
+      (!Array.isArray(candidate.debts) ||
+        !candidate.debts.every(isFinanceDebt)))
   )
     return false;
 
@@ -276,9 +328,38 @@ export function projectFinance(
   let balance = settings.assets;
   const points: FinanceProjection['points'] = [{ age: currentAge, balance }];
   const periods: FinanceProjection['periods'] = [];
+  const debts = settings.debts ?? [];
+  const hasDebts = debts.length > 0;
+  const debtBalances: number[] = hasDebts
+    ? [debts.reduce((sum, debt) => sum + debt.principal, 0)]
+    : [];
+  const debtSchedules = debts.map((debt) => {
+    const rate = debt.annualRatePct / 1200;
+    const installment = monthlyDebtPayment(debt);
+    let outstanding = debt.principal;
+    const payments: number[] = [];
+    const balances: number[] = [outstanding];
+    for (let month = 1; month <= debt.remainingMonths; month += 1) {
+      const due = outstanding * rate;
+      const payment =
+        month === debt.remainingMonths
+          ? outstanding + due
+          : Math.min(installment, outstanding + due);
+      outstanding = Math.max(0, outstanding + due - payment);
+      payments.push(payment);
+      balances.push(outstanding);
+    }
+    return { payments, balances };
+  });
   let firstShortfallAge: number | null = balance < 0 ? currentAge : null;
   if (currentAge >= horizonAge) {
-    return { points, periods, endBalance: balance, firstShortfallAge };
+    return {
+      points,
+      periods,
+      endBalance: balance,
+      firstShortfallAge,
+      ...(hasDebts ? { debtBalances } : {}),
+    };
   }
   const spending = getPlannedSpending(settings);
   const inheritance = options.includeInheritance
@@ -362,6 +443,34 @@ export function projectFinance(
         )
       : 0;
     balance += pensionIncome;
+    let debtPayment: number | undefined;
+    if (hasDebts) {
+      const elapsedStart = intervalStart - currentAge;
+      const elapsedEnd = intervalEnd - currentAge;
+      const startMonth = Math.floor(elapsedStart * 12 + 1e-9);
+      const endMonth = Math.floor(elapsedEnd * 12 + 1e-9);
+      let nominalPayments = 0;
+      let realDebtBalance = 0;
+      debts.forEach((debt, debtIndex) => {
+        const schedule = debtSchedules[debtIndex];
+        for (
+          let month = startMonth + 1;
+          month <= Math.min(endMonth, debt.remainingMonths);
+          month += 1
+        ) {
+          nominalPayments +=
+            schedule.payments[month - 1] /
+            (1 + settings.inflationPct / 100) ** (month / 12);
+        }
+        const paidMonths = Math.min(endMonth, debt.remainingMonths);
+        const nominalBalance = schedule.balances[paidMonths];
+        realDebtBalance +=
+          nominalBalance / (1 + settings.inflationPct / 100) ** elapsedEnd;
+      });
+      debtPayment = nominalPayments;
+      balance -= debtPayment;
+      debtBalances.push(realDebtBalance);
+    }
     if (!Number.isFinite(balance))
       throw new RangeError('Projection exceeds numeric limits');
     if (firstShortfallAge === null && balance < 0)
@@ -373,11 +482,18 @@ export function projectFinance(
       investmentGain,
       otherNetFlow,
       pensionIncome,
+      ...(hasDebts ? { debtPayment } : {}),
     });
     applyEvents(intervalEnd);
     points.push({ age: intervalEnd, balance });
     intervalStart = intervalEnd;
   }
 
-  return { points, periods, endBalance: balance, firstShortfallAge };
+  return {
+    points,
+    periods,
+    endBalance: balance,
+    firstShortfallAge,
+    ...(hasDebts ? { debtBalances } : {}),
+  };
 }

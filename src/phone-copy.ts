@@ -101,6 +101,15 @@ export type Copy = {
   range: string;
   sharedFrequency: string;
   livesSource: string;
+  debts: string;
+  debtAdd: string;
+  debtLabel: string;
+  debtPrincipal: string;
+  debtRate: string;
+  debtTerm: string;
+  debtHint: string;
+  eventLabel: string;
+  invalidDebt: string;
 };
 export const copy: Record<Language, Copy> = {
   ja: {
@@ -210,10 +219,10 @@ export const copy: Record<Language, Copy> = {
     recipient: '支出先',
     whatPay: '負担額',
     selfFundedHint:
-      '支出は相続と切り離して、ご自身のお金で負担する予定額を入力してください。名前は入力不要です。上司・部下など、あなたにとって大切な人も選べます。',
+      '修繕や車の買い替えなど、ご自身が負担する予定額を現在価値で入力してください。ここに入力した金額は年間支出から外してください。',
     recipientHint: '友人・大切な人には、上司や部下なども含まれます。',
     invalidSpending:
-      '各支出予定に支出先、年齢（0〜120）、正の金額を入力してください。',
+      '各支出予定に使い道、年齢（0〜120）、正の金額を入力してください。',
     initials: 'イニシャル',
     relationship: '関係',
     personAge: '現在の年齢',
@@ -237,6 +246,17 @@ export const copy: Record<Language, Copy> = {
     range: '約68%の範囲',
     sharedFrequency: '頻度は全員に共通です。',
     livesSource: '日本の生命表データを基準にした概算です。',
+    debts: '借入金',
+    debtAdd: '借入金を追加',
+    debtLabel: '借入先・名称（任意）',
+    debtPrincipal: '借入残高',
+    debtRate: '年利（%）',
+    debtTerm: '残りの返済期間（月）',
+    debtHint:
+      '残り期間と年利から毎月の返済額を概算します。実際の返済額・総費用とは異なる場合があります。年間支出には、ここで入力した返済額を含めないでください。',
+    eventLabel: '支出名（任意）',
+    invalidDebt:
+      '借入金には、正の借入残高、年利0〜100%、残り1〜1440か月を入力してください。名称は40文字以内です。',
   },
   en: {
     title: 'Looking ahead',
@@ -347,11 +367,11 @@ export const copy: Record<Language, Copy> = {
     recipient: 'Recipient',
     whatPay: 'Amount you’ll pay',
     selfFundedHint:
-      'Set each amount freely, independent of inheritance. Enter only what you plan to pay from your own money. No names needed.',
+      'Enter what you plan to pay for repairs, a replacement car, or other major expenses in today’s money. Exclude these amounts from annual spending.',
     recipientHint:
       'Friends & people who matter includes a boss, supervisor, or direct report.',
     invalidSpending:
-      'For every spending row, choose a recipient and enter an age (0–120) and a positive amount.',
+      'For every spending row, choose a purpose and enter an age (0–120) and a positive amount.',
     initials: 'Initials',
     relationship: 'Relationship',
     personAge: 'Current age',
@@ -375,5 +395,16 @@ export const copy: Record<Language, Copy> = {
     range: 'Approx. 68% range',
     sharedFrequency: 'Frequency is shared across everyone.',
     livesSource: 'Estimates use Japanese life table data as a reference.',
+    debts: 'Debts',
+    debtAdd: 'Add a debt',
+    debtLabel: 'Lender or name (optional)',
+    debtPrincipal: 'Outstanding principal',
+    debtRate: 'Annual interest rate (%)',
+    debtTerm: 'Remaining term (months)',
+    debtHint:
+      'Monthly payments are estimated from the remaining term and rate. Actual payments and total cost may differ. Exclude these payments from annual expenses.',
+    eventLabel: 'Expense name (optional)',
+    invalidDebt:
+      'Enter a positive principal, a rate from 0–100%, and 1–1440 remaining months. Names must be 40 characters or fewer.',
   },
 };

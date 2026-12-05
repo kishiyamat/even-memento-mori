@@ -20,6 +20,10 @@ After-tax work income ends at the retirement age you choose. Investment gains an
 
 For each one-time expense, choose its purpose, your age when you’ll pay, and the amount. You can also tag a loved one and record how many days you plan to spend together. Enter an estimated net inheritance separately to compare both balance paths with the same expenses.
 
+住宅ローンなどの借入は、現在の残債、適用金利、残りの返済月数から試算します。年ごとの試算で返済額・残債・金融資産を確認できます。借入欄に登録した返済額は、年間支出に入力済みであればそちらから外してください。車の買い替えや自宅の修繕などは、発生年齢と金額を付けた単発支出として登録できます。
+
+Enter the outstanding balance, fixed annual rate, and months remaining for an existing loan. The forecast shows repayments, debt balances, and financial assets by year. If repayments are already included in annual spending, remove them from that total when setting up the loan. Add car replacements or home repairs as one-time expenses with an age and amount.
+
 ## セットアップと確認
 
 Node.js 24を推奨します。Node.js 22.13以降の22系も使えます。どちらも同梱のnpmで `npm ci` を実行でき、CIではNode.js 22と24で検証します。

@@ -402,6 +402,45 @@ body {
 .mm-advanced {
   margin: 0.5rem 0.85rem 0 !important;
 }
+.mm-debts {
+  margin: 0.5rem 0.85rem !important;
+}
+.mm-debts > summary {
+  min-height: 2.85rem !important;
+  padding-inline: 0.7rem !important;
+  font-size: 0.9rem;
+}
+.mm-debts .mm-note {
+  margin-block: 0.35rem 0.55rem;
+  font-size: 0.75rem;
+}
+.mm-debt-row {
+  margin: 0.4rem 0.65rem !important;
+  padding: 0.3rem 0.1rem 0.55rem !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 0.65rem;
+}
+.mm-debt-row legend {
+  padding-inline: 0.35rem;
+  font-size: 0.82rem;
+}
+.mm-debt-row label {
+  margin-block: 0.5rem !important;
+}
+.mm-debt-row button,
+.mm-debt-add {
+  min-height: 2.5rem;
+  margin: 0.25rem 0.85rem;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: #f4f2eb;
+  color: #303128;
+  font: inherit;
+}
+.mm-debt-row button {
+  margin-inline: 0;
+}
 .mm-parent-events {
   margin: 0.65rem 0.85rem 0 !important;
 }

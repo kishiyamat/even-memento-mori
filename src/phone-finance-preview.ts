@@ -1,4 +1,9 @@
-import { getSpendingPurpose, type FinanceSettings } from './finance';
+import {
+  getSpendingPurpose,
+  isFinanceEventInProjection,
+  monthlyDebtPayment,
+  type FinanceSettings,
+} from './finance';
 import { compactCurrency, formatCurrency } from './currency';
 import type { Projection } from './projection';
 import type { Language } from './settings';
@@ -35,13 +40,17 @@ const words = {
     perYear: '/ year',
     age: 'Age at period end',
     balance: 'Assets',
+    debtPayment: 'Debt payment',
+    debtBalance: 'Remaining debt',
+    netAssets: 'Financial assets after debt',
+    housingExcluded: 'Housing market value excluded',
     annualNet: 'Annual net',
     assetChange: 'Asset change',
     table: 'Yearly estimate',
     scrollHint: 'Swipe sideways to see more columns.',
     flows:
       'Investment gain/loss is after tax and adjusted for inflation. One-time events are reflected in the asset balance.',
-    shortfall: 'Below zero',
+    shortfall: 'Financial asset balance falls below zero',
     waiting: 'Complete valid finance inputs to preview.',
     review: 'Review the return assumption to see the asset path.',
     noPath: 'Asset path appears when a projection is available.',
@@ -76,13 +85,17 @@ const words = {
     perYear: '/ 年',
     age: '期末年齢',
     balance: '資産残高',
+    debtPayment: 'ローン返済',
+    debtBalance: 'ローン残高',
+    netAssets: '金融資産 − 残債',
+    housingExcluded: '住宅の市場価値は含みません',
     annualNet: '年間収支',
     assetChange: '資産の増減',
     table: '年ごとの試算',
     scrollHint: '左右にスワイプすると他の列を確認できます。',
     flows:
       '運用損益は税引後・インフレ調整後。一時的な入出金は資産残高に反映します。',
-    shortfall: '資産がマイナス',
+    shortfall: '金融資産残高がマイナスになる時期',
     waiting: '有効な金融入力をそろえると試算を表示します。',
     review: 'リターン設定を確認すると資産推移を表示できます。',
     noPath: '試算を利用できると資産推移を表示します。',
@@ -165,6 +178,8 @@ export function financePreviewMarkup(
     return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.title)}</h3><p class="mm-finance-preview__empty">${esc(t.waiting)}</p></section>`;
 
   const projectedFinance = p?.finance ?? null;
+  const debts = finance.debts ?? [];
+  const hasDebts = debts.length > 0;
   const periods = projectedFinance?.periods ?? [];
   const points = projectedFinance?.points ?? [];
   const alternative = p?.financeWithInheritance?.points;
@@ -174,6 +189,7 @@ export function financePreviewMarkup(
     .sort((a, b) => a.fromAge - b.fromAge)[0];
   const currentBand = effectiveBand(finance, currentAge);
   const breakdown = currentBand?.spendingBreakdown;
+  const currentDebt = debts.reduce((sum, debt) => sum + debt.principal, 0);
   const assetValue = projectedFinance?.endBalance ?? finance.assets;
   const assetLabel = projectedFinance ? t.assets : t.startingAssets;
   const lastActiveLaborPeriod = [...periods]
@@ -212,16 +228,30 @@ export function financePreviewMarkup(
   const futureSummary = nextBand
     ? `<div><span>${esc(t.futureSpending)} · ${esc(ageLabel(nextBand.fromAge, language))}</span><strong>${esc(amount(nextBand.annualOutflow, language, currency))}</strong><small>${esc(currency)} ${esc(t.perYear)}</small></div>${futureIncome !== currentIncome ? `<div><span>${esc(t.futureIncome)} · ${esc(ageLabel(nextBand.fromAge, language))}</span><strong>${esc(amount(futureIncome, language, currency))}</strong><small>${esc(currency)} ${esc(t.perYear)}</small></div>` : ''}`
     : '';
-  const summary = `<div class="mm-finance-preview__summary">${laborSummary}${currentFinanceSummary}${futureSummary}<div><span>${esc(assetLabel)}</span><strong>${esc(compactCurrency(assetValue, language))}</strong><small>${esc(currency)} · ${esc(t.today)}</small></div></div>`;
+  const endingDebt = projectedFinance?.debtBalances?.at(-1) ?? currentDebt;
+  const debtSummary = hasDebts
+    ? `<div><span>${esc(t.debtBalance)} · ${esc(t.today)}</span><strong>${esc(compactCurrency(currentDebt, language))}</strong><small>${esc(currency)}</small></div><div><span>${esc(t.debtBalance)} · ${esc(ageLabel(lastPeriod?.endAge ?? currentAge, language))}</span><strong>${esc(compactCurrency(endingDebt, language))}</strong><small>${esc(currency)}</small></div><div><span>${language === 'ja' ? '毎月の返済額（概算・名目）' : 'Approx. monthly debt payment (nominal)'}</span><strong>${esc(
+        compactCurrency(
+          debts.reduce((sum, debt) => sum + monthlyDebtPayment(debt), 0),
+          language,
+        ),
+      )}</strong><small>${esc(currency)} / ${language === 'ja' ? '月' : 'month'}</small></div><div><span>${esc(t.netAssets)}</span><strong>${esc(compactCurrency(assetValue - endingDebt, language))}</strong><small>${esc(currency)} · ${esc(t.today)}</small></div>`
+    : '';
+  const summary = `<div class="mm-finance-preview__summary">${laborSummary}${currentFinanceSummary}${futureSummary}<div><span>${esc(assetLabel)}</span><strong>${esc(compactCurrency(assetValue, language))}</strong><small>${esc(currency)} · ${esc(t.today)}</small></div>${debtSummary}</div>${hasDebts ? `<p class="mm-finance-preview__flow-note">${esc(t.housingExcluded)}</p>` : ''}`;
   if (!points.length) {
     const note = p ? t.review : t.noPath;
     return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.title)}</h3>${summary}<p class="mm-finance-preview__empty">${esc(note)}</p></section>`;
   }
 
+  const debtBalances = projectedFinance?.debtBalances;
+  const netPoints = points.map((point, index) => ({
+    ...point,
+    balance: point.balance - (debtBalances?.[index] ?? currentDebt),
+  }));
   const rows = points
     .slice(1)
-    .map((point, index) => {
-      const prior = points[index];
+    .map((_, index) => {
+      const point = points[index + 1];
       const period = periods[index];
       const pensionIncome = period.pensionIncome;
       const gapStart =
@@ -236,7 +266,10 @@ export function financePreviewMarkup(
         period.startAge < pension.startAge &&
         period.endAge > gapStart;
       const year = `${esc(ageLabel(period.startAge, language))}–${esc(ageLabel(period.endAge, language))}${gap ? ` · ${esc(t.incomeGap)}` : ''}`;
-      return `<tr><th scope="row">${year}</th><td>${esc(amount(period.laborIncome, language, currency))}</td><td>${esc(amount(pensionIncome, language, currency))}</td><td>${esc(amount(period.investmentGain, language, currency))}</td><td>${esc(amount(period.otherNetFlow, language, currency))}</td><td>${esc(amount(point.balance - prior.balance, language, currency))}</td><td>${esc(amount(point.balance, language, currency))}</td></tr>`;
+      const debtColumns = hasDebts
+        ? `<td>${esc(amount(period.debtPayment ?? 0, language, currency))}</td><td>${esc(amount(debtBalances?.[index + 1] ?? currentDebt, language, currency))}</td><td>${esc(amount(netPoints[index + 1].balance, language, currency))}</td>`
+        : '';
+      return `<tr><th scope="row">${year}</th><td>${esc(amount(period.laborIncome, language, currency))}</td><td>${esc(amount(pensionIncome, language, currency))}</td><td>${esc(amount(period.investmentGain, language, currency))}</td><td>${esc(amount(period.otherNetFlow, language, currency))}</td>${debtColumns}<td>${esc(amount(point.balance - points[index].balance, language, currency))}</td><td>${esc(amount(point.balance, language, currency))}</td></tr>`;
     })
     .join('');
   const firstShortfallAge = projectedFinance?.firstShortfallAge ?? null;
@@ -260,7 +293,13 @@ export function financePreviewMarkup(
       ? `<p class="mm-finance-preview__income-gap">${esc(t.incomeGapSummary.replace('{start}', ageLabel(visibleGapStart, language)).replace('{end}', ageLabel(visibleGapEnd, language)))}</p>`
       : '';
   const futureSpending = (finance.spending ?? [])
-    .filter((event) => event.age >= Math.floor(currentAge))
+    .filter((event) =>
+      isFinanceEventInProjection(
+        event,
+        currentAge,
+        points.at(-1)?.age ?? currentAge,
+      ),
+    )
     .sort((a, b) => a.age - b.age);
   const namedEvents = futureSpending
     .slice(0, 3)
@@ -272,12 +311,16 @@ export function financePreviewMarkup(
         : event.daysTogether !== undefined
           ? ` · ${event.daysTogether} ${esc(t.daysTogether)}`
           : '';
-      return `<li>${purpose ? `${esc(t[purpose])} · ` : ''}${esc(ageLabel(event.age, language))} · ${esc(amount(event.amount, language, currency))}${together}</li>`;
+      const label = event.label;
+      return `<li>${label ? `${esc(label)} · ` : purpose ? `${esc(t[purpose])} · ` : ''}${esc(ageLabel(event.age, language))} · ${esc(amount(event.amount, language, currency))}${together}</li>`;
     })
     .join('');
   const moreCount = futureSpending.length - 3;
   const events = namedEvents
-    ? `<ul class="mm-finance-preview__events"><strong>${esc(t.eventSummary)}</strong>${namedEvents}${moreCount > 0 ? `<li>${esc(t.moreEvents.replace('{count}', String(moreCount)))}</li>` : ''}</ul>`
+    ? `<ul class="mm-finance-preview__events" aria-label="${esc(t.eventSummary)}">${namedEvents}${moreCount > 0 ? `<li>${esc(t.moreEvents.replace('{count}', String(moreCount)))}</li>` : ''}</ul>`
     : '';
-  return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.title)}</h3><p class="mm-finance-preview__today">${esc(t.today)}</p>${summary}${incomeGapSummary}${events}<figure>${chart(points, language, currency, alternative)}<figcaption>${esc(t.assets)} · ${esc(t.today)}${alternative ? ` <span class="mm-finance-preview__key">${language === 'ja' ? '基準 / 相続あり' : 'Baseline / with inheritance'}</span>` : ''}</figcaption></figure><p class="mm-finance-preview__flow-note">${esc(t.flows)}</p>${shortfall}<details><summary>${esc(t.table)}</summary><p class="mm-finance-preview__scroll-hint">${esc(t.scrollHint)}</p><p class="mm-finance-preview__scroll-hint">${esc(t.tableFlowNote)}</p><div class="mm-finance-preview__table-wrap"><table><thead><tr><th>${esc(t.age)}</th><th>${esc(t.labor)}</th><th>${esc(t.pension)}</th><th>${esc(t.investment)}</th><th>${esc(t.otherFlow)}</th><th>${esc(t.assetChange)}</th><th>${esc(t.balance)}</th></tr></thead><tbody>${rows}</tbody></table></div></details></section>`;
+  const debtHeaders = hasDebts
+    ? `<th>${esc(t.debtPayment)}</th><th>${esc(t.debtBalance)}</th><th>${esc(t.netAssets)}</th>`
+    : '';
+  return `<section class="mm-finance-preview" aria-label="${esc(t.title)}"><h3>${esc(t.title)}</h3><p class="mm-finance-preview__today">${esc(t.today)}</p>${summary}${incomeGapSummary}${events}<figure>${chart(points, language, currency, alternative)}<figcaption>${esc(t.assets)} · ${esc(t.today)}${alternative ? ` <span class="mm-finance-preview__key">${language === 'ja' ? '基準 / 相続あり' : 'Baseline / with inheritance'}</span>` : ''}</figcaption></figure><p class="mm-finance-preview__flow-note">${esc(t.flows)}</p>${shortfall}<details><summary>${esc(t.table)}</summary><p class="mm-finance-preview__scroll-hint">${esc(t.scrollHint)}</p><p class="mm-finance-preview__scroll-hint">${esc(t.tableFlowNote)}</p><div class="mm-finance-preview__table-wrap"><table><thead><tr><th>${esc(t.age)}</th><th>${esc(t.labor)}</th><th>${esc(t.pension)}</th><th>${esc(t.investment)}</th><th>${esc(t.otherFlow)}</th>${debtHeaders}<th>${esc(t.assetChange)}</th><th>${esc(t.balance)}</th></tr></thead><tbody>${rows}</tbody></table></div></details></section>`;
 }

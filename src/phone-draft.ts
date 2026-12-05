@@ -5,6 +5,7 @@ import {
   MAX_PROJECTION_AGE,
   SPENDING_RECIPIENTS,
   type PlannedSpending,
+  type FinanceDebt,
   type SpendingRecipient,
   type FinanceSettings,
   SPENDING_PURPOSES,
@@ -56,6 +57,13 @@ export type Draft = {
     daysTogether: string;
     age: string;
     amount: string;
+    label: string;
+  }[];
+  debts: {
+    label: string;
+    principal: string;
+    annualRatePct: string;
+    remainingMonths: string;
   }[];
   inheritanceAge: string;
   inheritanceAmount: string;
@@ -78,6 +86,8 @@ export type ParsedDraft = {
   invalidLovedOne: number;
   invalidPersonField: string | null;
   invalidSpendingRow: number;
+  invalidDebtRow: number;
+  invalidDebtField: string | null;
   lovedOnes: LovedOne[];
   inheritance: { age: number; amount: number } | null | undefined;
   financeIssue:
@@ -90,6 +100,7 @@ export type ParsedDraft = {
     | 'spendingBreakdown'
     | 'laborIncome'
     | 'bands'
+    | 'debts'
     | null;
 };
 export function lovedOneDraft(
@@ -147,6 +158,7 @@ export function parseSpending(
   const noDetails =
     !row.recipient &&
     !row.person &&
+    !row.label.trim() &&
     !row.daysTogether.trim() &&
     !row.age.trim() &&
     !row.amount.trim();
@@ -158,6 +170,8 @@ export function parseSpending(
   )
     return null;
   if (!row.purpose && !row.recipient) return null;
+  const label = row.label.trim();
+  if (label.length > 40) return null;
   const event = parseOptionalEvent(row.age, row.amount);
   if (!event) return null;
   let withPerson: PlannedSpending['withPerson'];
@@ -190,10 +204,59 @@ export function parseSpending(
   }
   return {
     ...event,
+    ...(label ? { label } : {}),
     ...(row.recipient ? { recipient: row.recipient as SpendingRecipient } : {}),
     ...(row.purpose ? { purpose: row.purpose } : {}),
     ...(withPerson ? { withPerson } : {}),
     ...(daysTogether !== undefined ? { daysTogether } : {}),
+  };
+}
+
+function parseDebtRow(row: Draft['debts'][number]): {
+  debt: FinanceDebt | null;
+  invalidField: string | null;
+} {
+  const label = row.label.trim();
+  const empty =
+    !label &&
+    !row.principal.trim() &&
+    !row.annualRatePct.trim() &&
+    !row.remainingMonths.trim();
+  if (empty) return { debt: null, invalidField: null };
+  if (label.length > 40) return { debt: null, invalidField: 'debtLabel' };
+  const parsedPrincipal = parseAmountDraft(row.principal);
+  const principal = parsedPrincipal === null ? NaN : Number(parsedPrincipal);
+  if (
+    !row.principal.trim() ||
+    !Number.isSafeInteger(principal) ||
+    principal <= 0 ||
+    principal > MAX_FINANCE_YEN
+  )
+    return { debt: null, invalidField: 'debtPrincipal' };
+  const annualRatePct = Number(row.annualRatePct);
+  if (
+    !row.annualRatePct.trim() ||
+    !Number.isFinite(annualRatePct) ||
+    annualRatePct < 0 ||
+    annualRatePct > 100
+  )
+    return { debt: null, invalidField: 'debtRate' };
+  const remainingMonths = Number(row.remainingMonths);
+  if (
+    !row.remainingMonths.trim() ||
+    !Number.isInteger(remainingMonths) ||
+    remainingMonths < 1 ||
+    remainingMonths > 1440
+  )
+    return { debt: null, invalidField: 'debtTerm' };
+  return {
+    debt: {
+      ...(label ? { label } : {}),
+      principal,
+      annualRatePct,
+      remainingMonths,
+    },
+    invalidField: null,
   };
 }
 export function parseOptionalEvent(
@@ -418,6 +481,12 @@ export function parseDraft(
   const otherIncome = Number(otherIncomeValue);
   const plannedSpending = draft.spending.map((row) => parseSpending(row));
   const invalidSpendingRow = plannedSpending.findIndex((row) => row === null);
+  const parsedDebts = draft.debts.map(parseDebtRow);
+  const invalidDebtRow = parsedDebts.findIndex(
+    (row) => row.invalidField !== null,
+  );
+  const invalidDebtField = parsedDebts[invalidDebtRow]?.invalidField ?? null;
+  const debts = parsedDebts.flatMap((row) => (row.debt ? [row.debt] : []));
   const invalidLovedOne = draft.lovedOnes.findIndex(lovedOneInvalidField);
   const invalidPersonField = lovedOneInvalidField(
     draft.lovedOnes[invalidLovedOne],
@@ -464,7 +533,9 @@ export function parseDraft(
       !Number.isSafeInteger(laborNumber) ||
       laborNumber! < 0 ||
       laborNumber! > MAX_FINANCE_YEN);
-  const finalFinanceIssue = laborInvalid ? 'laborIncome' : financeIssue;
+  const finalFinanceIssue = laborInvalid
+    ? 'laborIncome'
+    : (financeIssue ?? (invalidDebtRow >= 0 ? 'debts' : null));
   const finance: FinanceSettings = {
     assets: Number(assetValue),
     annualReturnPct: returnValue,
@@ -497,6 +568,7 @@ export function parseDraft(
           },
         }
       : {}),
+    ...(debts.length ? { debts } : {}),
     ...(plannedSpending.length
       ? {
           spending: plannedSpending.filter(
@@ -510,6 +582,7 @@ export function parseDraft(
   const financeComplete =
     finalFinanceIssue === null &&
     plannedSpending.every((row) => row !== null) &&
+    invalidDebtRow === -1 &&
     inheritance !== null &&
     pensionValid;
 
@@ -519,6 +592,8 @@ export function parseDraft(
     invalidLovedOne,
     invalidPersonField,
     invalidSpendingRow,
+    invalidDebtRow,
+    invalidDebtField,
     lovedOnes,
     inheritance,
     financeIssue: finalFinanceIssue,

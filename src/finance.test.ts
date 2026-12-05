@@ -4,6 +4,7 @@ import {
   getPlannedSpending,
   MAX_FINANCE_YEN,
   MAX_PROJECTION_AGE,
+  monthlyDebtPayment,
   projectFinance,
   getSpendingPurpose,
   SPENDING_PURPOSES,
@@ -64,6 +65,12 @@ describe('isFinanceSettings', () => {
     },
     { pension: { startAge: 121, annualAmount: 1 } },
     { pension: { startAge: 65, annualAmount: -1 } },
+    { debts: [{ principal: 0, annualRatePct: 0, remainingMonths: 12 }] },
+    { debts: [{ principal: 1, annualRatePct: 100.1, remainingMonths: 12 }] },
+    { debts: [{ principal: 1, annualRatePct: 1, remainingMonths: 0 }] },
+    { debts: [{ principal: 1, annualRatePct: 1, remainingMonths: 1441 }] },
+    { debts: [{ principal: 1, annualRatePct: 1, remainingMonths: 1.5 }] },
+    { spending: [{ age: 20, amount: 1, purpose: 'self', label: '  Item' }] },
     {
       bands: [
         {
@@ -106,6 +113,86 @@ describe('projectFinance', () => {
     expect(getSpendingPurpose({ age: 40, amount: 1, purpose: 'self' })).toBe(
       'self',
     );
+  });
+
+  it('accepts trimmed spending labels and preserves legacy purpose fields', () => {
+    const entry = {
+      age: 41,
+      amount: 10,
+      recipient: 'parent' as const,
+      purpose: 'others' as const,
+      label: 'Care',
+    };
+    expect(isFinanceSettings(settings({ spending: [entry] }))).toBe(true);
+    expect(getPlannedSpending(settings({ spending: [entry] }))).toEqual([
+      entry,
+    ]);
+  });
+
+  it('calculates level monthly payments at zero and positive rates', () => {
+    expect(
+      monthlyDebtPayment({
+        principal: 1_200_000,
+        annualRatePct: 0,
+        remainingMonths: 12,
+      }),
+    ).toBe(100_000);
+    expect(
+      monthlyDebtPayment({
+        principal: 1_200_000,
+        annualRatePct: 12,
+        remainingMonths: 12,
+      }),
+    ).toBeCloseTo(106_618.55, 1);
+  });
+
+  it('projects zero rate principal, annual installments, and a final payoff once', () => {
+    const result = projectFinance(
+      settings({
+        assets: 2_000_000,
+        debts: [
+          { principal: 1_200_000, annualRatePct: 0, remainingMonths: 24 },
+        ],
+      }),
+      50,
+      52,
+    );
+    expect(result.debtBalances).toEqual([1_200_000, 600_000, 0]);
+    expect(result.periods.map((period) => period.debtPayment)).toEqual([
+      600_000, 600_000,
+    ]);
+    expect(result.points.map((point) => point.balance)).toEqual([
+      2_000_000, 1_400_000, 800_000,
+    ]);
+  });
+
+  it('aggregates multiple loans and includes interest in cash payments', () => {
+    const result = projectFinance(
+      settings({
+        debts: [
+          { principal: 1_200_000, annualRatePct: 0, remainingMonths: 24 },
+          { principal: 120_000, annualRatePct: 12, remainingMonths: 12 },
+        ],
+      }),
+      50,
+      51,
+    );
+    expect(result.debtBalances?.[0]).toBe(1_320_000);
+    expect(result.debtBalances?.[1]).toBe(600_000);
+    expect(result.periods[0].debtPayment).toBeCloseTo(
+      600_000 + 10_661.855 * 12,
+      0,
+    );
+    expect(result.points[1].balance).toBeCloseTo(
+      100_000 - (600_000 + 10_661.855 * 12),
+      0,
+    );
+  });
+
+  it('keeps legacy projection shapes when there are no debts', () => {
+    const result = projectFinance(settings(), 50, 51);
+    expect(result).not.toHaveProperty('debtBalances');
+    expect(result.periods[0]).not.toHaveProperty('debtPayment');
   });
 
   it('adds recurring pension income independently of retirement and prorates periods', () => {
