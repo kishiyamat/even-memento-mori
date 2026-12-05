@@ -1,0 +1,265 @@
+import {
+  MAX_FINANCE_RATE_PCT,
+  MIN_FINANCE_RATE_PCT,
+  SPENDING_PURPOSES,
+  SPENDING_RECIPIENTS,
+  type SpendingRecipient,
+} from './finance';
+import { formatAmountDraft } from './amount';
+import { currencyChoices } from './currency';
+import { escape } from './phone-summary';
+import type { Copy } from './phone-copy';
+import type { Language } from './settings';
+import type { Draft, DraftBand } from './phone-draft';
+
+export function financeFormMarkup(
+  draft: Draft,
+  c: Copy,
+  language: Language,
+  returnChoice: '0' | '2' | '4' | 'custom' | null,
+  financePreview: string,
+  returnReview: boolean,
+  open: Set<string>,
+): string {
+  const spendingBreakdown = draft.splitEnabled
+    ? [
+        `<p class="mm-note">${escape(language === 'ja' ? '内訳の合計が年間支出を置き換えます。無効にすると、保存済みの年間支出に戻ります。' : 'The category total replaces annual spending. Turning this off restores the saved annual total.')}</p>`,
+        amountField(
+          'spendingLiving',
+          c.spendingPurposeNames.living,
+          draft.spendingLiving,
+        ),
+        amountField(
+          'spendingSelf',
+          c.spendingPurposeNames.self,
+          draft.spendingSelf,
+        ),
+        amountField(
+          'spendingOthers',
+          c.spendingPurposeNames.others,
+          draft.spendingOthers,
+        ),
+      ].join('')
+    : '';
+  const incomeDetails = [
+    `<details class="mm-advanced" data-key="finance-income" ${open.has('finance-income') ? 'open' : ''}>`,
+    `<summary>${language === 'ja' ? '年金などの収入' : 'Pension and other income'}</summary>`,
+    amountField(
+      'otherIncome',
+      `${c.otherIncome} (${draft.currency})`,
+      draft.otherIncome,
+    ),
+    `<p class="mm-note">${escape(c.otherIncomeHint)}</p>`,
+    `<fieldset class="mm-pension"><legend>${escape(c.pension)}</legend>`,
+    ageField(
+      'pensionStartAge',
+      c.pensionAge,
+      draft.pensionStartAge,
+      true,
+      language,
+    ),
+    amountField(
+      'pensionAmount',
+      `${c.pensionAmount} (${draft.currency})`,
+      draft.pensionAmount,
+    ),
+    `<p class="mm-note">${escape(c.pensionHint)} <a href="https://www.nenkin.go.jp/denshibenri_kojin/n_net/introduction/estimatedamount.html" target="_blank" rel="noreferrer">${language === 'ja' ? 'ねんきんネットの試算' : 'Japan Pension Service estimates'}</a></p>`,
+    '</fieldset></details>',
+  ].join('');
+  const advancedDetails = [
+    `<details class="mm-advanced" data-key="finance-advanced" ${draft.bands.length || open.has('finance-advanced') ? 'open' : ''}>`,
+    `<summary>${language === 'ja' ? '将来の支出・収入を設定' : 'Set future spending and income'}</summary>`,
+    `<p class="mm-note">${language === 'ja' ? '選択した年齢から、年間支出と収入の両方が切り替わります。' : 'From the selected age, both annual spending and income change.'}</p>`,
+    `<div class="mm-bands">${draft.bands.map((b, i) => bandFields(b, i, c, draft.currency, language)).join('')}</div>`,
+    draft.bands.length === 0
+      ? `<button type="button" class="mm-add">＋ ${escape(c.addBand)}</button>`
+      : '',
+    '</details>',
+  ].join('');
+  const debts = [
+    `<details class="mm-debts" data-key="debts" ${draft.debts.length || open.has('debts') ? 'open' : ''}>`,
+    `<summary>${escape(c.debts)}</summary>`,
+    `<p class="mm-note">${escape(c.debtHint)}</p>`,
+    `<div class="mm-debt-rows">${draft.debts.map((row, i) => debtFields(row, i, c, draft.currency)).join('')}</div>`,
+    `<button type="button" class="mm-debt-add">＋ ${escape(c.debtAdd)}</button>`,
+    '</details>',
+  ].join('');
+  const parentEvents = [
+    `<details class="mm-parent-events" data-key="parent-events" ${open.has('parent-events') ? 'open' : ''}>`,
+    `<summary>${escape(language === 'ja' ? '大きな支出・相続' : 'Large expenses & inheritance')}</summary>`,
+    `<p class="mm-note">${escape(c.selfFundedHint)} ${escape(c.eventAgeHint)}</p>`,
+    `<div class="mm-spending-rows">${draft.spending.map((row, i) => spendingFields(row, i, c, draft.currency, language, draft.lovedOnes)).join('')}</div>`,
+    `<button type="button" class="mm-spending-add">＋ ${escape(c.addSpending)}</button>`,
+    `<p class="mm-note">${escape(c.recipientHint)}</p>`,
+    eventFields(
+      'inheritance',
+      c.inheritance,
+      draft.inheritanceAge,
+      draft.inheritanceAmount,
+      c,
+      draft.currency,
+      language,
+    ),
+    `<p class="mm-note">${escape(c.inheritanceHint)}</p>`,
+    '</details>',
+  ].join('');
+
+  return [
+    `<section class="mm-money"><h2>${c.money}</h2>`,
+    `<p class="mm-note">${returnReview ? escape(c.returnReview) : language === 'ja' ? '基準年齢時点の資産を現在価値で試算します。' : 'Shows an estimate in today’s money at the benchmark age.'}</p>`,
+    `<label>${escape(c.currency)}<select name="currency">${currencyChoices()
+      .map(
+        (code) =>
+          `<option value="${escape(code)}" ${draft.currency === code ? 'selected' : ''}>${escape(code)}</option>`,
+      )
+      .join('')}</select></label>`,
+    `<p class="mm-note">${escape(c.currencyNote)}</p>`,
+    amountField(
+      'assets',
+      `${c.assets.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`,
+      draft.assets,
+    ),
+    returnPicker(returnChoice, draft.returnPct, c.returnPct, language),
+    numberField(
+      'inflation',
+      c.inflation,
+      draft.inflation,
+      String(MIN_FINANCE_RATE_PCT),
+      String(MAX_FINANCE_RATE_PCT),
+      '0',
+    ),
+    amountField(
+      'annualSpending',
+      `${c.annualSpending} (${draft.currency})`,
+      draft.annualSpending,
+    ),
+    `<label class="mm-toggle"><input type="checkbox" name="splitEnabled" ${draft.splitEnabled ? 'checked' : ''}><span>${escape(c.spendingBreakdown)}</span></label>`,
+    spendingBreakdown,
+    amountField(
+      'annualLaborIncome',
+      `${c.laborIncome} (${draft.currency})`,
+      draft.annualLaborIncome,
+    ),
+    `<p class="mm-note mm-labor-note">${escape(c.laborFlowNote)}</p>`,
+    incomeDetails,
+    advancedDetails,
+    debts,
+    parentEvents,
+    `<div data-finance-preview>${financePreview}</div></section>`,
+  ].join('');
+}
+
+export function numberField(
+  name: string,
+  label: string,
+  value: string,
+  min: string,
+  max?: string,
+  placeholder = '',
+) {
+  return `<label>${escape(label)}<input name="${name}" type="number" inputmode="decimal" min="${min}" ${max ? `max="${max}"` : ''} step="any" value="${escape(value)}" placeholder="${placeholder}"></label>`;
+}
+
+export function ageField(
+  name: string,
+  label: string,
+  value: string,
+  optional: boolean,
+  language: Language,
+) {
+  const selected = value.trim()
+    ? `${value}${language === 'ja' ? '歳' : ''}`
+    : language === 'ja'
+      ? '未設定'
+      : 'Not set';
+  const accessibleLabel = `${label} (${selected})`;
+  return `<label class="mm-age-field"><span>${escape(label)}</span><input type="hidden" name="${name}" value="${escape(value)}"><button type="button" class="mm-age-trigger" data-age-field="${name}" data-age-label="${escape(label)}" data-optional="${optional}" aria-haspopup="dialog" aria-label="${escape(accessibleLabel)}">${escape(selected)}</button></label>`;
+}
+
+function amountField(name: string, label: string, value: string) {
+  return `<label>${escape(label)}<input data-amount name="${name}" type="text" inputmode="numeric" autocomplete="off" value="${escape(formatAmountDraft(value))}"></label>`;
+}
+
+function returnPicker(
+  choice: '0' | '2' | '4' | 'custom' | null,
+  value: string,
+  label: string,
+  language: Language,
+) {
+  return `<fieldset class="mm-return"><legend>${escape(label)}</legend><div class="mm-return-options" role="group" aria-label="${escape(label)}">${(['0', '2', '4', 'custom'] as const).map((v) => `<button type="button" data-return="${v}" aria-pressed="${choice === v}" class="${choice === v ? 'selected' : ''}">${v === 'custom' ? (language === 'ja' ? '手入力' : 'Custom') : `${v}%`}</button>`).join('')}</div>${choice === 'custom' ? numberField('returnPct', language === 'ja' ? '税引後リターン（%）' : 'After-tax return (%)', value, String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT)) : `<input type="hidden" name="returnPct" value="${choice ?? ''}">`}</fieldset>`;
+}
+
+function debtFields(
+  row: Draft['debts'][number],
+  index: number,
+  c: Copy,
+  currency: string,
+) {
+  return `<fieldset class="mm-debt-row"><legend>${escape(c.debts)} ${index + 1}</legend><label>${escape(c.debtLabel)}<input name="debtLabel-${index}" type="text" maxlength="40" autocomplete="off" value="${escape(row.label)}"></label>${amountField(`debtPrincipal-${index}`, `${c.debtPrincipal} (${escape(currency)})`, row.principal)}<label>${escape(c.debtRate)}<input name="debtRate-${index}" type="number" inputmode="decimal" min="0" max="100" step="any" value="${escape(row.annualRatePct)}"></label><label>${escape(c.debtTerm)}<input name="debtTerm-${index}" type="number" inputmode="numeric" min="1" max="1440" step="1" value="${escape(row.remainingMonths)}"></label><button type="button" data-remove-debt="${index}" aria-label="${escape(c.remove)}">${escape(c.remove)}</button></fieldset>`;
+}
+
+function bandFields(
+  b: DraftBand,
+  i: number,
+  c: Copy,
+  currency: string,
+  language: Language,
+) {
+  return `<fieldset class="mm-band"><legend>${escape(c.fromAge)} ${i + 1}</legend>${ageField(`fromAge-${i}`, c.fromAge, b.fromAge, false, language)}${amountField(`spending-${i}`, `${c.annualSpending} (${escape(currency)})`, b.annualOutflow)}${amountField(`income-${i}`, `${c.otherIncome} (${escape(currency)})`, b.annualInflow)}<button type="button" data-remove="${i}" aria-label="${c.remove}">${c.remove}</button></fieldset>`;
+}
+
+function eventFields(
+  prefix: 'inheritance',
+  label: string,
+  age: string,
+  amount: string,
+  c: Copy,
+  currency: string,
+  language: Language,
+) {
+  return `<fieldset class="mm-event"><legend>${escape(label)}</legend>${ageField(`${prefix}Age`, c.eventAge, age, true, language)}${amountField(`${prefix}Amount`, `${c.inheritanceAmountLabel} (${escape(currency)})`, amount)}</fieldset>`;
+}
+
+function spendingFields(
+  row: Draft['spending'][number],
+  index: number,
+  c: Copy,
+  currency: string,
+  language: Language,
+  lovedOnes: Draft['lovedOnes'],
+) {
+  const destinations: Record<SpendingRecipient, string> =
+    language === 'ja'
+      ? {
+          parent: '親',
+          child: '子ども',
+          partner: '恋人・パートナー',
+          friend: '友人・大切な人',
+        }
+      : {
+          parent: 'Parents',
+          child: 'Children',
+          partner: 'Partner',
+          friend: 'Friends & people who matter',
+        };
+  const purposeOptions = SPENDING_PURPOSES.map(
+    (value) =>
+      `<option value="${value}" ${row.purpose === value ? 'selected' : ''}>${escape(c.spendingPurposeNames[value])}</option>`,
+  ).join('');
+  const people = new Map<string, string>();
+  for (const person of lovedOnes)
+    if (person.initials && person.relationship)
+      people.set(
+        `${person.initials}|${person.relationship}`,
+        `${person.initials} · ${c.relationNames[person.relationship] ?? person.relationship}`,
+      );
+  if (row.person) {
+    const [initials, relationship] = row.person.split('|');
+    if (initials && relationship)
+      people.set(
+        row.person,
+        `${initials} · ${c.relationNames[relationship] ?? relationship}`,
+      );
+  }
+  return `<fieldset class="mm-event mm-spending-row"><legend>${escape(c.plannedExpense)}</legend><label>${escape(c.eventLabel)}<input name="spendingLabel-${index}" type="text" maxlength="40" autocomplete="off" value="${escape(row.label)}"></label><label>${escape(language === 'ja' ? '使い道' : 'Purpose')}<select name="purpose-${index}"><option value="" ${row.purpose === '' ? 'selected' : ''}>${escape(language === 'ja' ? '選択してください' : 'Choose one')}</option>${purposeOptions}</select></label>${row.purpose || !row.recipient ? '' : `<label>${escape(c.recipient)}<select name="recipient-${index}"><option value="">${language === 'ja' ? '選択してください' : 'Choose one'}</option>${SPENDING_RECIPIENTS.map((value) => `<option value="${value}" ${row.recipient === value ? 'selected' : ''}>${escape(destinations[value])}</option>`).join('')}</select></label>`}${ageField(`spendingAge-${index}`, c.eventAge, row.age, false, language)}${amountField(`spendingAmount-${index}`, `${c.whatPay} (${currency})`, row.amount)}<label>${escape(c.personForSpending)}<select name="person-${index}"><option value="">${language === 'ja' ? 'なし' : 'None'}</option>${[...people].map(([key, label]) => `<option value="${escape(key)}" ${row.person === key ? 'selected' : ''}>${escape(label)}</option>`).join('')}</select></label>${row.person ? `<label>${escape(c.daysTogether)}<input name="daysTogether-${index}" type="number" min="1" max="366" step="1" value="${escape(row.daysTogether)}"></label>` : ''}<button type="button" data-remove-spending="${index}" aria-label="${escape(c.remove)}">${escape(c.remove)}</button></fieldset>`;
+}
