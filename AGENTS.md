@@ -11,4 +11,4 @@
 
 ## GitHub flow
 
-Track work in a GitHub Issue. Create a focused branch from `main` for each Issue, make a small reviewable change, and open a pull request that includes `Closes #<issue>`. CI must pass before review and merge. Squash merge the pull request into `main`, then remove the branch.
+During MVP development, make small, reviewable commits on `3-5-usable-mvp` and use PR #13 against `main` for review. Track individual improvements in GitHub Issues and add the relevant `Closes #<issue>` references to the shared PR. Run CI on updates and review the MVP before merging it into `main`.

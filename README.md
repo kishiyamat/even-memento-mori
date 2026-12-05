@@ -52,6 +52,6 @@ npm run build
 
 ## 開発フロー
 
-作業はGitHub Issueに記録し、Issueごとに `main` から目的を絞ったブランチを作成します。変更をPRにし、本文に `Closes #<issue>` を記載してください。CI成功とレビュー後にsquash mergeします。
+MVPの改善は `3-5-usable-mvp` に小さなコミットで積み、`main` 向けのPR #13でレビューします。個別の改善はGitHub Issueで管理し、取り込んだIssueはPR本文の `Closes #<issue>` に記載します。CIとレビューで確認してからMVPを `main` に取り込みます。 [MVPのPR #13](https://github.com/kishiyamat/even-memento-mori/pull/13)
 
 [設計と検証項目](docs/design.md) · [プライバシー](PRIVACY.md) · [変更履歴](CHANGELOG.md)
