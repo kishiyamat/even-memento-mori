@@ -33,7 +33,7 @@ describe('settings persistence', () => {
       getLocalStorage: vi.fn(async () => stored),
     };
     await saveSettings(storage, sample);
-    expect(JSON.parse(stored)).toMatchObject({ version: 3, settings: sample });
+    expect(JSON.parse(stored)).toMatchObject({ version: 4, settings: sample });
     await expect(loadSettings(storage, '2026-12-05')).resolves.toEqual(sample);
   });
 
@@ -72,9 +72,25 @@ describe('settings persistence', () => {
     };
     await expect(loadSettings(storage, '2026-12-05')).resolves.toMatchObject({
       finance: sample.finance,
+      currency: 'JPY',
       financeRequiresReturnReview: true,
     });
     expect(storage.setLocalStorage).not.toHaveBeenCalled();
+  });
+
+  it('migrates v3 finance to JPY without adding the v2 review gate', async () => {
+    const storage = {
+      getLocalStorage: vi.fn(async () =>
+        JSON.stringify({ version: 3, settings: sample }),
+      ),
+    };
+    await expect(loadSettings(storage, '2026-12-05')).resolves.toMatchObject({
+      finance: sample.finance,
+      currency: 'JPY',
+    });
+    await expect(
+      loadSettings(storage, '2026-12-05'),
+    ).resolves.not.toHaveProperty('financeRequiresReturnReview');
   });
 
   it('returns null for malformed records and propagates storage read errors', async () => {
@@ -101,6 +117,9 @@ describe('settings persistence', () => {
     ).toBeNull();
     expect(
       validateSettings({ ...sample, workEndAge: 121 }, '2026-12-05'),
+    ).toBeNull();
+    expect(
+      validateSettings({ ...sample, currency: 'ZZZ' }, '2026-12-05'),
     ).toBeNull();
     expect(
       validateSettings(

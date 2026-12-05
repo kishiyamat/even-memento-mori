@@ -1,5 +1,6 @@
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk';
 import { isBirthDate, localDate } from './calendar';
+import { isCurrencyCode } from './currency';
 import { isFinanceSettings, type FinanceSettings } from './finance';
 
 export type Language = 'en' | 'ja';
@@ -10,11 +11,12 @@ export type Settings = {
   workHoursPerWeek: number | null;
   workEndAge: number | null;
   finance: FinanceSettings | null;
+  currency?: string;
   financeRequiresReturnReview?: true;
 };
 
 const STORAGE_KEY = 'memento-mori.settings';
-const VERSION = 3;
+const VERSION = 4;
 export const DEFAULT_STARTING_AGE = 40;
 
 export function validateSettings(
@@ -35,6 +37,7 @@ export function validateSettings(
   const workEndAge = candidate.workEndAge ?? null;
   const finance = candidate.finance ?? null;
   const financeRequiresReturnReview = candidate.financeRequiresReturnReview;
+  const currency = candidate.currency;
   const validHours = (hours: unknown): hours is number | null =>
     hours === null ||
     (typeof hours === 'number' &&
@@ -53,6 +56,7 @@ export function validateSettings(
         workEndAge < 0 ||
         workEndAge > 120)) ||
     (finance !== null && !isFinanceSettings(finance)) ||
+    (currency !== undefined && !isCurrencyCode(currency)) ||
     (financeRequiresReturnReview !== undefined &&
       (financeRequiresReturnReview !== true || finance === null))
   )
@@ -64,6 +68,7 @@ export function validateSettings(
     workHoursPerWeek,
     workEndAge,
     finance,
+    ...(currency === undefined ? {} : { currency }),
     ...(financeRequiresReturnReview === true
       ? { financeRequiresReturnReview: true as const }
       : {}),
@@ -83,7 +88,7 @@ export async function loadSettings(
     if (record.version === VERSION)
       return validateSettings(record.settings, today);
     if (
-      record.version === 2 &&
+      (record.version === 2 || record.version === 3) &&
       record.settings &&
       typeof record.settings === 'object'
     ) {
@@ -91,7 +96,10 @@ export async function loadSettings(
       return validateSettings(
         {
           ...legacy,
-          ...(legacy.finance ? { financeRequiresReturnReview: true } : {}),
+          ...(legacy.finance ? { currency: 'JPY' } : {}),
+          ...(record.version === 2 && legacy.finance
+            ? { financeRequiresReturnReview: true }
+            : {}),
         },
         today,
       );

@@ -75,7 +75,7 @@ export function isFinanceSettings(input: unknown): input is FinanceSettings {
   });
 }
 
-/** Projects balances in today's yen, applying each age band's net flow at interval end. */
+/** Projects balances in today's money, applying each age band's net flow at interval end. */
 export function projectFinance(
   settings: FinanceSettings,
   currentAge: number,

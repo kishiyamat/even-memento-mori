@@ -9,6 +9,7 @@ import {
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
 import { calculateProjection, LIFE_EXPECTANCY } from './projection';
+import { compactCurrency, formatCurrency } from './currency';
 import type { Language, Settings } from './settings';
 
 type GlassesOptions = {
@@ -27,8 +28,9 @@ const copy = {
     work: 'WORK',
     money: 'MONEY',
     hours: 'hours',
-    benchmarkBalance: `Projected balance at ${LIFE_EXPECTANCY} • JPY today`,
-    currentAssets: 'Current assets • JPY today',
+    benchmarkBalance: (currency: string) =>
+      `Projected balance at ${LIFE_EXPECTANCY} • ${currency} today`,
+    currentAssets: (currency: string) => `Current assets • ${currency} today`,
     periodEnded: 'Projection period ended',
     configure: 'Set up in phone app',
   },
@@ -39,8 +41,9 @@ const copy = {
     work: '仕事',
     money: 'お金',
     hours: '時間',
-    benchmarkBalance: `${LIFE_EXPECTANCY}歳時点の試算残高・現在の円`,
-    currentAssets: '現在の資産・現在の円',
+    benchmarkBalance: (currency: string) =>
+      `${LIFE_EXPECTANCY}歳時点の試算残高・${currency}（現在価値）`,
+    currentAssets: (currency: string) => `現在の資産・${currency}`,
     periodEnded: '試算期間終了',
     configure: 'スマートフォンで設定',
   },
@@ -50,17 +53,13 @@ function formatNumber(value: number, language: Language): string {
   return Math.round(value).toLocaleString(language);
 }
 
-function formatMoney(value: number, language: Language): string {
-  const amount = Math.round(Math.abs(value)).toLocaleString(language);
-  return `${value < 0 ? '−' : ''}¥${amount}`;
-}
-
 function makePages(
   settings: Settings,
   today: string,
   language: Language,
 ): Page[] {
   const text = copy[language];
+  const currency = settings.currency ?? 'JPY';
   let projection;
   try {
     projection = calculateProjection(settings, today);
@@ -100,10 +99,13 @@ function makePages(
     const balance = isAtOrPastBenchmark
       ? (projection.finance.points[0]?.balance ?? projection.finance.endBalance)
       : projection.finance.endBalance;
-    const amount = formatMoney(balance, language);
+    const amount =
+      Math.abs(balance) >= 1_000_000_000
+        ? compactCurrency(balance, language)
+        : formatCurrency(balance, language, currency);
     const label = isAtOrPastBenchmark
-      ? text.currentAssets
-      : text.benchmarkBalance;
+      ? text.currentAssets(currency)
+      : text.benchmarkBalance(currency);
     pages.push({ title: text.money, value: `${label}\n${amount}` });
   }
   return pages;

@@ -215,6 +215,31 @@ body {
   height: 1.2rem;
   accent-color: var(--accent);
 }
+.mm-money {
+  margin: 0.65rem 0;
+  padding: 0.2rem 0 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: var(--paper);
+}
+.mm-money h2 {
+  margin: 0;
+  padding: 0.8rem 0.85rem 0.2rem;
+  font-size: 1.05rem;
+}
+.mm-money select {
+  min-height: 2.6rem;
+  width: 100%;
+  border: 1px solid #c7c4ba;
+  border-radius: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+.mm-money > label {
+  margin-top: 0.45rem !important;
+}
 .mm-finance-fields[hidden] {
   display: none;
 }
@@ -223,7 +248,7 @@ body {
   font-size: 0.92rem;
 }
 .mm-advanced {
-  margin-inline: 0.85rem !important;
+  margin: 0.5rem 0.85rem 0 !important;
 }
 .mm-advanced > summary {
   min-height: 2.8rem !important;

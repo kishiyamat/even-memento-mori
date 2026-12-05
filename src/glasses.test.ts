@@ -90,6 +90,29 @@ describe('createGlasses', () => {
     expect(latestText(bridge)).toContain('JPY today');
   });
 
+  it('shows the selected currency consistently on the finance page', async () => {
+    const { bridge, emit } = bridgeFixture();
+    const refresh = await createGlasses(bridge, {
+      getSettings: () => profile({ currency: 'EUR' }),
+      getLanguage: () => 'en',
+      today: () => '2026-12-05',
+    });
+    emit({
+      sysEvent: new Sys_ItemEvent({
+        eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
+      }),
+    });
+    await refresh.refresh();
+    emit({
+      sysEvent: new Sys_ItemEvent({
+        eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
+      }),
+    });
+    await refresh.refresh();
+    expect(latestText(bridge)).toContain('EUR today');
+    expect(latestText(bridge)).toContain('€1,234,567');
+  });
+
   it('localizes pages and requests the system exit confirmation', async () => {
     const { bridge, emit } = bridgeFixture();
     await createGlasses(bridge, {
