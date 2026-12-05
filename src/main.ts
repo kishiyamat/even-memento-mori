@@ -78,12 +78,14 @@ async function start() {
         showStatus('display');
         return;
       }
-      try {
-        await glasses.refresh();
-        status.hidden = true;
-      } catch {
-        showStatus('display');
-      }
+      void glasses.refresh().then(
+        () => {
+          status.hidden = true;
+        },
+        () => {
+          showStatus('display');
+        },
+      );
     },
   });
 }

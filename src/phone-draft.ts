@@ -1,5 +1,7 @@
 import {
   MAX_FINANCE_YEN,
+  MAX_FINANCE_RATE_PCT,
+  MIN_FINANCE_RATE_PCT,
   MAX_PROJECTION_AGE,
   SPENDING_RECIPIENTS,
   type PlannedSpending,
@@ -63,6 +65,8 @@ export type ParsedDraft = {
   invalidSpendingRow: number;
   lovedOnes: LovedOne[];
   inheritance: { age: number; amount: number } | null | undefined;
+  financeIssue:
+    'assets' | 'returnPct' | 'inflation' | 'netFlow' | 'bands' | null;
 };
 export function lovedOneDraft(
   person: LovedOne,
@@ -150,6 +154,73 @@ export function nullable(value: string): number | null {
   return value.trim() === '' ? null : Number(value);
 }
 
+type FinanceIssue = ParsedDraft['financeIssue'];
+type EditableBand = { ageText: string; age: number; amount: string | null };
+
+function financeDraftIssue(
+  draft: Draft,
+  returnChoice: '0' | '2' | '4' | 'custom' | null,
+  assetValue: string | null,
+  returnValue: number,
+  inflationValue: number,
+  netValue: string | null,
+  editableBands: EditableBand[],
+): FinanceIssue {
+  const assets = Number(assetValue);
+  if (
+    assetValue === null ||
+    !Number.isSafeInteger(assets) ||
+    assets < 0 ||
+    assets > MAX_FINANCE_YEN
+  )
+    return 'assets';
+
+  if (
+    draft.returnPct.trim() === '' ||
+    !Number.isFinite(returnValue) ||
+    returnValue < MIN_FINANCE_RATE_PCT ||
+    returnValue > MAX_FINANCE_RATE_PCT ||
+    returnChoice === null
+  )
+    return 'returnPct';
+
+  const realGrowthFactor = (1 + returnValue / 100) / (1 + inflationValue / 100);
+  if (
+    !Number.isFinite(inflationValue) ||
+    inflationValue < MIN_FINANCE_RATE_PCT ||
+    inflationValue > MAX_FINANCE_RATE_PCT ||
+    !Number.isFinite(realGrowthFactor) ||
+    realGrowthFactor > 200
+  )
+    return 'inflation';
+
+  const net = Number(netValue);
+  if (
+    netValue === null ||
+    !Number.isSafeInteger(net) ||
+    Math.abs(net) > MAX_FINANCE_YEN
+  )
+    return 'netFlow';
+
+  const seenAges = new Set<number>();
+  for (const band of editableBands) {
+    if (
+      !Number.isInteger(band.age) ||
+      band.age <= 0 ||
+      band.age > MAX_PROJECTION_AGE ||
+      band.amount === null
+    )
+      return 'bands';
+
+    const amount = Number(band.amount);
+    if (!Number.isSafeInteger(amount) || Math.abs(amount) > MAX_FINANCE_YEN)
+      return 'bands';
+    if (seenAges.has(band.age)) return 'bands';
+    seenAges.add(band.age);
+  }
+  return null;
+}
+
 export function parseDraft(
   draft: Draft,
   returnChoice: '0' | '2' | '4' | 'custom' | null,
@@ -158,15 +229,32 @@ export function parseDraft(
   const assetValue = parseAmountDraft(draft.assets);
   const netValue =
     draft.netFlow.trim() === '' ? '0' : parseAmountDraft(draft.netFlow);
-  const bandValues = draft.bands.map((b) => parseAmountDraft(b.annualInflow));
-  const legacyBands = draft.bands.map((b, i) => {
-    const netBand = Number(bandValues[i]);
-    return {
-      fromAge: Number(b.fromAge),
-      annualInflow: Math.max(netBand, 0),
-      annualOutflow: Math.max(-netBand, 0),
-    };
+  const inflationValue =
+    draft.inflation.trim() === '' ? 0 : Number(draft.inflation);
+  const editableBands = draft.bands.flatMap((band) => {
+    if (band.fromAge.trim() === '' && band.annualInflow.trim() === '')
+      return [];
+    return [
+      {
+        ageText: band.fromAge,
+        age: Number(band.fromAge),
+        amount:
+          band.annualInflow.trim() === '' && band.fromAge.trim() !== ''
+            ? '0'
+            : parseAmountDraft(band.annualInflow),
+      },
+    ];
   });
+  const legacyBands = editableBands
+    .filter((band) => band.ageText.trim() !== '')
+    .map((band) => {
+      const netBand = Number(band.amount ?? 0);
+      return {
+        fromAge: band.age,
+        annualInflow: Math.max(netBand, 0),
+        annualOutflow: Math.max(-netBand, 0),
+      };
+    });
   const net = Number(netValue);
   const spending = draft.spending.map((row) => parseSpending(row));
   const invalidSpendingRow = spending.findIndex((row) => row === null);
@@ -196,10 +284,20 @@ export function parseDraft(
     draft.inheritanceAge,
     draft.inheritanceAmount,
   );
+  const returnValue = Number(draft.returnPct);
+  const financeIssue = financeDraftIssue(
+    draft,
+    returnChoice,
+    assetValue,
+    returnValue,
+    inflationValue,
+    netValue,
+    editableBands,
+  );
   const finance: FinanceSettings = {
     assets: Number(assetValue),
-    annualReturnPct: Number(draft.returnPct),
-    inflationPct: Number(draft.inflation || 0),
+    annualReturnPct: returnValue,
+    inflationPct: inflationValue,
     bands: [
       {
         fromAge: 0,
@@ -219,14 +317,9 @@ export function parseDraft(
     ...(inheritance ? { inheritance } : {}),
   };
   const financeComplete =
-    assetValue !== null &&
-    draft.returnPct.trim() !== '' &&
-    returnChoice !== null &&
-    netValue !== null &&
-    bandValues.every((v) => v !== null) &&
+    financeIssue === null &&
     spending.every((row) => row !== null) &&
-    inheritance !== null &&
-    draft.bands.every((b) => b.fromAge !== '' && b.annualInflow !== '');
+    inheritance !== null;
 
   return {
     finance,
@@ -236,6 +329,7 @@ export function parseDraft(
     invalidSpendingRow,
     lovedOnes,
     inheritance,
+    financeIssue,
   };
 }
 export function validTimeDraft(draft: Draft): boolean {

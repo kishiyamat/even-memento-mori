@@ -1,7 +1,7 @@
 {
   "name": "even-memento-mori",
   "private": true,
-  "version": "0.2.9",
+  "version": "0.2.10",
   "type": "module",
   "engines": {
     "node": "^22.13.0 || ^24.0.0"

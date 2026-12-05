@@ -7,7 +7,11 @@ export function parseAmountDraft(value: string): string | null {
     .replace(/[＋]/g, '+')
     .replace(/[−－]/g, '-');
   if (!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(normalized)) return null;
-  return normalized.replace(/,/g, '');
+  const sign = /^[+-]/.test(normalized) ? normalized[0] : '';
+  const digits = (sign ? normalized.slice(1) : normalized)
+    .replace(/,/g, '')
+    .replace(/^0+(?=\d)/, '');
+  return `${sign}${digits}`;
 }
 
 export function formatAmountDraft(value: string): string {

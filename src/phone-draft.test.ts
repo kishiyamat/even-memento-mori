@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { parseDraft, type Draft } from './phone-draft';
+
+const draft = (): Draft => ({
+  age: '40',
+  peopleFrequency: '',
+  workHours: '',
+  workEndAge: '',
+  assets: '1000000',
+  returnPct: '4',
+  inflation: '',
+  netFlow: '',
+  bands: [{ fromAge: '', annualInflow: '', annualOutflow: '' }],
+  currency: 'JPY',
+  spending: [],
+  inheritanceAge: '',
+  inheritanceAmount: '',
+  lovedOnes: [],
+});
+
+describe('finance draft parsing', () => {
+  it('uses zero placeholders for blank inflation and net flow', () => {
+    const parsed = parseDraft(draft(), '4', '2026-01-01');
+    expect(parsed.finance.inflationPct).toBe(0);
+    expect(parsed.finance.bands[0]).toEqual({
+      fromAge: 0,
+      annualInflow: 0,
+      annualOutflow: 0,
+    });
+    expect(parsed.financeIssue).toBeNull();
+  });
+
+  it('accepts a selected age with a blank optional amount and reports invalid finance fields', () => {
+    const value = draft();
+    value.bands[0].fromAge = '65';
+    const parsed = parseDraft(value, '4', '2026-01-01');
+    expect(parsed.finance.bands[1]).toEqual({
+      fromAge: 65,
+      annualInflow: 0,
+      annualOutflow: 0,
+    });
+    value.inflation = '-100';
+    expect(parseDraft(value, '4', '2026-01-01').financeIssue).toBe('inflation');
+    value.inflation = '';
+    value.assets = 'bad';
+    expect(parseDraft(value, '4', '2026-01-01').financeIssue).toBe('assets');
+  });
+
+  it('rejects supplemental age zero and amounts without an age', () => {
+    const value = draft();
+    value.bands[0] = { fromAge: '0', annualInflow: '', annualOutflow: '' };
+    expect(parseDraft(value, '4', '2026-01-01').financeIssue).toBe('bands');
+    value.bands[0] = { fromAge: '', annualInflow: '2500', annualOutflow: '' };
+    const parsed = parseDraft(value, '4', '2026-01-01');
+    expect(parsed.financeIssue).toBe('bands');
+    expect(parsed.finance.bands).toHaveLength(1);
+  });
+});

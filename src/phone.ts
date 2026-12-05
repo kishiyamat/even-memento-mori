@@ -1,9 +1,11 @@
 import { calculateProjection, LIFE_SOURCE_URL } from './projection';
 import {
   MAX_FINANCE_RATE_PCT,
+  MAX_FINANCE_YEN,
   MAX_PROJECTION_AGE,
   MIN_FINANCE_RATE_PCT,
   SPENDING_RECIPIENTS,
+  type FinanceSettings,
   type SpendingRecipient,
   getPlannedSpending,
 } from './finance';
@@ -25,6 +27,7 @@ import './phone.css';
 import { formatAmountDraft, parseAmountDraft } from './amount';
 import { openAgePicker } from './age-picker';
 import { copy, type Copy } from './phone-copy';
+import { financePreviewMarkup } from './phone-finance-preview';
 import {
   cardsMarkup,
   lovedProjectionMarkup,
@@ -76,16 +79,20 @@ export function mountPhone(
         ? String(options.settings.finance.annualReturnPct)
         : '',
     inflation: options.settings?.finance
-      ? String(options.settings.finance.inflationPct)
+      ? options.settings.finance.inflationPct === 0
+        ? ''
+        : String(options.settings.finance.inflationPct)
       : '',
     netFlow: options.settings?.finance
-      ? String(
-          (options.settings.finance.bands.find((b) => b.fromAge === 0)
-            ?.annualInflow ?? 0) -
+      ? ((): string => {
+          const net =
             (options.settings.finance.bands.find((b) => b.fromAge === 0)
-              ?.annualOutflow ?? 0),
-        )
-      : '0',
+              ?.annualInflow ?? 0) -
+            (options.settings.finance.bands.find((b) => b.fromAge === 0)
+              ?.annualOutflow ?? 0);
+          return net === 0 ? '' : String(net);
+        })()
+      : '',
     bands:
       options.settings?.finance &&
       options.settings.finance.bands.some((b) => b.fromAge !== 0)
@@ -127,12 +134,11 @@ export function mountPhone(
         ? (String(options.settings.finance.annualReturnPct) as '0' | '2' | '4')
         : 'custom'
       : null;
-  const open = new Set<string>(
-    options.settings?.finance ? [] : ['finance', 'finance-advanced'],
-  );
+  const open = new Set<string>(options.settings?.finance ? [] : ['finance']);
   open.add('people');
   const t = () => copy[language];
-  function render() {
+  function render(restoreScroll = false) {
+    const scrollTop = window.scrollY;
     const c = t();
     document.documentElement.lang = language;
     const p = summary();
@@ -150,6 +156,7 @@ export function mountPhone(
       : null;
     const profileSummary = `${existingAge === null ? draft.age : existingAge}${c.ageSummary}`;
     const referenceAge = nullable(draft.age) ?? DEFAULT_STARTING_AGE;
+    const financePreview = previewMarkup();
     root.innerHTML = `<main class="mm-phone"><header><h1>${c.title}</h1><label class="mm-language"><span class="sr-only">${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label></header>${cards}${lovedProjectionMarkup(p, c, language, fmt, peopleCount)}${p?.finance ? financeResult(p.finance, p.financeWithInheritance, language, c, currency) : ''}<form novalidate><details data-key="profile" ${open.has('profile') ? 'open' : ''}><summary>${c.profile}<small>${escape(profileSummary)}</small></summary><section class="mm-profile-fields">${ageField('age', c.startingAge, draft.age, false, language)}<p class="mm-note">${escape(c.provisionalAge)}</p></section></details><details data-key="people" ${open.has('people') ? 'open' : ''}><summary>${c.people}</summary><fieldset class="mm-people-fieldset"><button type="button" class="mm-loved-one-add">＋ ${escape(c.addLovedOne)}</button>${draft.lovedOnes.length === 0 && saved.current && getPeopleFrequency(saved.current) !== null ? `<div class="mm-legacy-frequency">${peopleFrequencyField(draft.peopleFrequency, c)}<p class="mm-note">${escape(c.peopleFrequencyHint)}</p>${!('peopleFrequency' in saved.current) && saved.current.peopleHoursPerWeek != null && saved.current.peopleHoursPerWeek > 0 ? `<p class="mm-note">${escape(c.legacyFrequencyHint)}</p>` : ''}</div>` : ''}<div class="mm-loved-ones">${draft.lovedOnes.map((person, i) => lovedOneFields(person, i, c, language, open)).join('')}</div></fieldset></details><details data-key="time" ${open.has('time') ? 'open' : ''}><summary>${c.time}</summary><fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${ageField('workEndAge', c.endAge, draft.workEndAge, true, language)}</fieldset></details><section class="mm-money"><h2>${c.money}</h2><p class="mm-note">${saved.current?.financeRequiresReturnReview ? escape(c.returnReview) : language === 'ja' ? '基準年齢時点の資産を現在価値で試算します。' : 'Shows an estimate in today’s money at the benchmark age.'}</p><label>${escape(c.currency)}<select name="currency">${currencyChoices()
       .map(
         (code) =>
@@ -157,7 +164,8 @@ export function mountPhone(
       )
       .join(
         '',
-      )}</select></label><p class="mm-note">${escape(c.currencyNote)}</p>${amountField('assets', `${c.assets.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`, draft.assets)}${returnPicker(returnChoice, draft.returnPct, c.returnPct, language)}${numberField('inflation', c.inflation, draft.inflation || '0', String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT))}${signedAmountField('netFlow', `${c.netFlow.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`, draft.netFlow || '0', c.signedHint)}<details class="mm-advanced" data-key="finance-advanced" ${open.has('finance-advanced') ? 'open' : ''}><summary>${language === 'ja' ? '年齢ごとに調整' : 'Add age based adjustments'}</summary><div class="mm-bands">${draft.bands.map((b, i) => bandFields(b, i, c, draft.currency, language)).join('')}</div><button type="button" class="mm-add">＋ ${c.addBand}</button></details><details class="mm-parent-events" data-key="parent-events" ${open.has('parent-events') ? 'open' : ''}><summary>${escape(c.parentSection)}</summary><p class="mm-note">${escape(c.selfFundedHint)} ${escape(c.eventAgeHint)}</p><div class="mm-spending-rows">${draft.spending.map((row, i) => spendingFields(row, i, c, draft.currency, language)).join('')}</div><button type="button" class="mm-spending-add">＋ ${escape(c.addSpending)}</button><p class="mm-note">${escape(c.recipientHint)}</p>${eventFields('inheritance', c.inheritance, draft.inheritanceAge, draft.inheritanceAmount, c, draft.currency, language)}<p class="mm-note">${escape(c.inheritanceHint)}</p></details></section><button class="mm-save" type="submit" ${busy ? 'disabled' : ''}>${c.save}</button><p role="status" aria-live="polite" class="mm-message">${escape(message)}</p></form><details class="mm-method"><summary>${c.details}</summary><p>${escape(c.provisionalAge)} ${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力値からの概算です。資産は税引後リターンを入力し、現在価値で試算します。' : 'Time values are estimates from your inputs. Asset estimates use your after-tax return and today’s money.'}</p></details></main>`;
+      )}</select></label><p class="mm-note">${escape(c.currencyNote)}</p>${amountField('assets', `${c.assets.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`, draft.assets)}${returnPicker(returnChoice, draft.returnPct, c.returnPct, language)}${numberField('inflation', c.inflation, draft.inflation, String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT), '0')}${signedAmountField('netFlow', `${c.netFlow.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`, draft.netFlow, c.signedHint, '0')}<details class="mm-advanced" data-key="finance-advanced" ${draft.bands.length || open.has('finance-advanced') ? 'open' : ''}><summary>${language === 'ja' ? '将来の年間収支を変更' : 'Change annual net later'}</summary><div class="mm-bands">${draft.bands.map((b, i) => bandFields(b, i, c, draft.currency, language)).join('')}</div>${draft.bands.length === 0 ? `<button type="button" class="mm-add">＋ ${escape(c.addBand)}</button>` : ''}</details><div data-finance-preview>${financePreview}</div><details class="mm-parent-events" data-key="parent-events" ${open.has('parent-events') ? 'open' : ''}><summary>${escape(c.parentSection)}</summary><p class="mm-note">${escape(c.selfFundedHint)} ${escape(c.eventAgeHint)}</p><div class="mm-spending-rows">${draft.spending.map((row, i) => spendingFields(row, i, c, draft.currency, language)).join('')}</div><button type="button" class="mm-spending-add">＋ ${escape(c.addSpending)}</button><p class="mm-note">${escape(c.recipientHint)}</p>${eventFields('inheritance', c.inheritance, draft.inheritanceAge, draft.inheritanceAmount, c, draft.currency, language)}<p class="mm-note">${escape(c.inheritanceHint)}</p></details></section><button class="mm-save" type="submit" ${busy ? 'disabled' : ''}>${c.save}</button><p role="status" aria-live="polite" class="mm-message">${escape(message)}</p></form><details class="mm-method"><summary>${c.details}</summary><p>${escape(c.provisionalAge)} ${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力値からの概算です。資産は税引後リターンを入力し、現在価値で試算します。' : 'Time values are estimates from your inputs. Asset estimates use your after-tax return and today’s money.'}</p></details></main>`;
+    if (restoreScroll) window.scrollTo(0, scrollTop);
     if (busy)
       root
         .querySelectorAll<
@@ -197,18 +205,21 @@ export function mountPhone(
         },
       });
     });
-    form.addEventListener('input', () => collect(form));
-    form.addEventListener('focusin', (event) => {
-      const input = event.target as HTMLInputElement;
-      if (!input.matches('[data-amount]')) return;
-      const parsed = parseAmountDraft(input.value);
-      if (parsed !== null) {
-        input.value = parsed;
-        collect(form);
-      }
+    form.addEventListener('input', () => {
+      collect(form);
+      const preview = root.querySelector<HTMLElement>('[data-finance-preview]');
+      if (preview) preview.innerHTML = previewMarkup();
     });
     form.addEventListener('focusout', (event) => {
       const input = event.target as HTMLInputElement;
+      if (
+        input.name === 'inflation' &&
+        input.value !== '' &&
+        Number.isFinite(input.valueAsNumber)
+      ) {
+        input.value = String(input.valueAsNumber);
+        collect(form);
+      }
       if (input.matches('[data-amount]')) {
         input.value = formatAmountDraft(input.value);
         collect(form);
@@ -227,6 +238,8 @@ export function mountPhone(
       );
     form.addEventListener('change', (event) => {
       collect(form);
+      const preview = root.querySelector<HTMLElement>('[data-finance-preview]');
+      if (preview) preview.innerHTML = previewMarkup();
       if (
         event.target instanceof HTMLSelectElement &&
         event.target.name === 'currency'
@@ -285,18 +298,14 @@ export function mountPhone(
           ? draftAge
           : (summary()?.currentAge ?? 0),
       );
-      const lastScheduledAge = Math.max(
-        0,
-        ...draft.bands.map((b) => Number(b.fromAge) || 0),
-      );
+      if (draft.bands.length) draft.bands.splice(0);
+      const currentBandAge =
+        draft.workEndAge.trim() && Number(draft.workEndAge) > currentAge
+          ? String(draft.workEndAge)
+          : '';
       draft.bands.push({
-        fromAge: String(
-          Math.min(
-            MAX_PROJECTION_AGE,
-            Math.max(currentAge + 1, lastScheduledAge + 1),
-          ),
-        ),
-        annualInflow: '0',
+        fromAge: currentBandAge,
+        annualInflow: '',
         annualOutflow: '',
       });
       open.add('finance');
@@ -320,6 +329,7 @@ export function mountPhone(
     });
     form.addEventListener('submit', (e) => {
       e.preventDefault();
+      if (busy) return;
       void submit(form);
     });
   }
@@ -372,16 +382,9 @@ export function mountPhone(
       inheritance,
       finance,
       financeComplete,
+      financeIssue,
     } = parsed;
-    const birthDate =
-      draft.age.trim() === ''
-        ? null
-        : saved.current &&
-            (Number(draft.age) === initialAge ||
-              ageFromBirthDate(saved.current.birthDate, options.today()) ===
-                Number(draft.age))
-          ? saved.current.birthDate
-          : birthDateForAge(Number(draft.age), options.today());
+    const birthDate = resolvedBirthDate();
     const next =
       financeComplete && birthDate && isCurrencyCode(draft.currency)
         ? validateSettings(
@@ -410,7 +413,9 @@ export function mountPhone(
           ? t().invalidSpending
           : invalidInheritance
             ? t().invalidInheritanceEvent
-            : t().invalid;
+            : financeIssue
+              ? financeIssueMessage(financeIssue, language)
+              : t().invalid;
       const section = invalidPersonField
         ? 'people'
         : !birthDate || !isBirthDate(birthDate, options.today())
@@ -419,6 +424,7 @@ export function mountPhone(
             ? 'time'
             : 'finance';
       open.add(section);
+      if (financeIssue === 'bands') open.add('finance-advanced');
       if (
         invalidPersonField === 'personMean' ||
         invalidPersonField === 'personDeviation'
@@ -437,38 +443,53 @@ export function mountPhone(
             )
           : invalidInheritance
             ? eventInvalidField('inheritance', draft.inheritanceAge)
-            : section === 'finance' && draft.assets.trim() === ''
+            : section === 'finance' && financeIssue === 'assets'
               ? root.querySelector<HTMLInputElement>('[name="assets"]')
-              : section === 'finance' && draft.returnPct.trim() === ''
-                ? root.querySelector<HTMLButtonElement>('[data-return]')
-                : section === 'profile'
-                  ? root.querySelector<HTMLButtonElement>(
-                      '[data-age-field="age"]',
-                    )
-                  : section === 'time'
-                    ? invalidTimeField(draft) === 'workEndAge'
-                      ? root.querySelector<HTMLButtonElement>(
-                          '[data-age-field="workEndAge"]',
-                        )
-                      : root.querySelector<HTMLInputElement>(
-                          `[name="${invalidTimeField(draft)}"]`,
-                        )
-                    : draft.bands.some(
-                          (band) =>
-                            band.fromAge.trim() === '' ||
-                            !Number.isInteger(Number(band.fromAge)) ||
-                            Number(band.fromAge) < 0 ||
-                            Number(band.fromAge) > MAX_PROJECTION_AGE,
-                        )
-                      ? root.querySelector<HTMLButtonElement>(
-                          `[data-age-field="fromAge-${draft.bands.findIndex((band) => band.fromAge.trim() === '' || !Number.isInteger(Number(band.fromAge)) || Number(band.fromAge) < 0 || Number(band.fromAge) > MAX_PROJECTION_AGE)}"]`,
-                        )
-                      : root.querySelector<HTMLInputElement>('[name="assets"]');
-      target?.focus();
+              : section === 'finance' && financeIssue === 'returnPct'
+                ? returnChoice === 'custom'
+                  ? root.querySelector<HTMLInputElement>('[name="returnPct"]')
+                  : root.querySelector<HTMLButtonElement>('[data-return]')
+                : section === 'finance' && financeIssue === 'inflation'
+                  ? root.querySelector<HTMLInputElement>('[name="inflation"]')
+                  : section === 'finance' && financeIssue === 'netFlow'
+                    ? root.querySelector<HTMLInputElement>('[name="netFlow"]')
+                    : section === 'finance' && financeIssue === 'bands'
+                      ? invalidBandField(draft.bands)
+                      : section === 'profile'
+                        ? root.querySelector<HTMLButtonElement>(
+                            '[data-age-field="age"]',
+                          )
+                        : section === 'time'
+                          ? invalidTimeField(draft) === 'workEndAge'
+                            ? root.querySelector<HTMLButtonElement>(
+                                '[data-age-field="workEndAge"]',
+                              )
+                            : root.querySelector<HTMLInputElement>(
+                                `[name="${invalidTimeField(draft)}"]`,
+                              )
+                          : draft.bands.some(
+                                (band) =>
+                                  band.fromAge.trim() === '' ||
+                                  !Number.isInteger(Number(band.fromAge)) ||
+                                  Number(band.fromAge) < 0 ||
+                                  Number(band.fromAge) > MAX_PROJECTION_AGE,
+                              )
+                            ? root.querySelector<HTMLButtonElement>(
+                                `[data-age-field="fromAge-${draft.bands.findIndex((band) => band.fromAge.trim() === '' || !Number.isInteger(Number(band.fromAge)) || Number(band.fromAge) < 0 || Number(band.fromAge) > MAX_PROJECTION_AGE)}"]`,
+                              )
+                            : root.querySelector<HTMLInputElement>(
+                                '[name="assets"]',
+                              );
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'center' });
       return;
     }
     busy = true;
-    render();
+    message = language === 'ja' ? '保存中…' : 'Saving…';
+    render(true);
+    root
+      .querySelector<HTMLElement>('.mm-message')
+      ?.scrollIntoView({ block: 'nearest' });
     try {
       await options.save(next);
       saved.current = next;
@@ -480,7 +501,10 @@ export function mountPhone(
       message = t().failed;
     } finally {
       busy = false;
-      render();
+      render(true);
+      root
+        .querySelector<HTMLElement>('.mm-message')
+        ?.scrollIntoView({ block: 'nearest' });
     }
   }
   function summary() {
@@ -488,6 +512,55 @@ export function mountPhone(
       isBirthDate(saved.current.birthDate, options.today())
       ? calculateProjection(saved.current, options.today())
       : null;
+  }
+  function previewMarkup() {
+    const parsed = parseDraft(draft, returnChoice, options.today());
+    const date = resolvedBirthDate();
+    const finance = parsed.financeComplete ? parsed.finance : null;
+    let projection: ReturnType<typeof calculateProjection> | null = null;
+    let previewFinance: FinanceSettings | null = null;
+    try {
+      const candidate =
+        date && finance
+          ? validateSettings(
+              {
+                birthDate: date,
+                language,
+                peopleHoursPerWeek: null,
+                workHoursPerWeek: null,
+                workEndAge: null,
+                finance,
+                lovedOnes: [],
+                currency: draft.currency,
+              },
+              options.today(),
+            )
+          : null;
+      projection = candidate
+        ? calculateProjection(candidate, options.today())
+        : null;
+      previewFinance = candidate?.finance ?? null;
+    } catch {
+      projection = null;
+      previewFinance = null;
+    }
+    return financePreviewMarkup(
+      projection,
+      previewFinance,
+      language,
+      draft.currency,
+    );
+  }
+  function resolvedBirthDate(): string | null {
+    if (draft.age.trim() === '') return null;
+    const age = Number(draft.age);
+    if (!Number.isInteger(age) || age < 0 || age > MAX_PROJECTION_AGE)
+      return null;
+    return saved.current &&
+      (age === initialAge ||
+        ageFromBirthDate(saved.current.birthDate, options.today()) === age)
+      ? saved.current.birthDate
+      : birthDateForAge(age, options.today());
   }
   function refresh() {
     const p = summary();
@@ -538,6 +611,73 @@ export function mountPhone(
   window.addEventListener('pageshow', refresh);
 }
 
+function financeIssueMessage(
+  issue: 'assets' | 'returnPct' | 'inflation' | 'netFlow' | 'bands',
+  language: Language,
+): string {
+  const en: Record<typeof issue, string> = {
+    assets:
+      'Enter current assets as a whole amount within the supported range.',
+    returnPct: 'Choose or enter a valid after-tax return.',
+    inflation:
+      'Enter a valid inflation rate and check that real growth is supported.',
+    netFlow:
+      'Enter annual net cash flow as a whole amount within the supported range.',
+    bands:
+      'Check the change age and annual net amount. Ages must be unique and later than 0.',
+  };
+  const ja: Record<typeof issue, string> = {
+    assets: '現在の資産を、範囲内の整数で入力してください。',
+    returnPct: '有効な税引後リターンを選択または入力してください。',
+    inflation:
+      'インフレ率を確認してください。実質成長率の前提も確認してください。',
+    netFlow: '年間収支を、範囲内の整数で入力してください。',
+    bands:
+      '変更年齢と年間収支を確認してください。年齢は重複せず、1歳以上にしてください。',
+  };
+  return (language === 'ja' ? ja : en)[issue];
+}
+
+function invalidBandField(bands: DraftBand[]): HTMLElement | null {
+  const seen = new Set<number>();
+  const index = bands.findIndex((band) => {
+    const age = Number(band.fromAge);
+    if (
+      !band.fromAge.trim() ||
+      !Number.isInteger(age) ||
+      age <= 0 ||
+      age > MAX_PROJECTION_AGE ||
+      seen.has(age)
+    )
+      return true;
+    seen.add(age);
+    const parsed = parseAmountDraft(band.annualInflow);
+    const amount = parsed === null ? NaN : Number(parsed);
+    return (
+      band.annualInflow.trim() === '' ||
+      !Number.isSafeInteger(amount) ||
+      Math.abs(amount) > MAX_FINANCE_YEN
+    );
+  });
+  if (index < 0) return null;
+  const band = bands[index];
+  const age = Number(band.fromAge);
+  const duplicate = bands
+    .slice(0, index)
+    .some((prior) => Number(prior.fromAge) === age);
+  const invalidAge =
+    duplicate ||
+    !band.fromAge.trim() ||
+    !Number.isInteger(age) ||
+    age <= 0 ||
+    age > MAX_PROJECTION_AGE;
+  return document.querySelector<HTMLElement>(
+    invalidAge
+      ? `[data-age-field="fromAge-${index}"]`
+      : `[name="net-${index}"]`,
+  );
+}
+
 function lovedOneFields(
   person: Draft['lovedOnes'][number],
   i: number,
@@ -578,8 +718,9 @@ function numberField(
   value: string,
   min: string,
   max?: string,
+  placeholder = '',
 ) {
-  return `<label>${escape(label)}<input name="${name}" type="number" inputmode="decimal" min="${min}" ${max ? `max="${max}"` : ''} step="any" value="${escape(value)}"></label>`;
+  return `<label>${escape(label)}<input name="${name}" type="number" inputmode="decimal" min="${min}" ${max ? `max="${max}"` : ''} step="any" value="${escape(value)}" placeholder="${placeholder}"></label>`;
 }
 function ageField(
   name: string,
@@ -604,8 +745,9 @@ function signedAmountField(
   label: string,
   value: string,
   hint: string,
+  placeholder = '',
 ) {
-  return `<label>${escape(label)}<input data-amount name="${name}" type="text" inputmode="text" autocomplete="off" value="${escape(formatAmountDraft(value))}"><small>${escape(hint)}</small></label>`;
+  return `<label>${escape(label)}<input data-amount name="${name}" type="text" inputmode="text" autocomplete="off" value="${escape(formatAmountDraft(value))}" placeholder="${placeholder}"><small>${escape(hint)}</small></label>`;
 }
 function returnPicker(
   choice: '0' | '2' | '4' | 'custom' | null,

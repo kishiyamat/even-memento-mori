@@ -18,6 +18,13 @@ describe('money amount drafts', () => {
     expect(formatAmountDraft('+1234')).toBe('+1,234');
   });
 
+  it('strips leading zeroes before grouping, including grouped pasted values', () => {
+    expect(parseAmountDraft('0,300,000,000')).toBe('300000000');
+    expect(formatAmountDraft('000300000000')).toBe('300,000,000');
+    expect(formatAmountDraft('-000300000000')).toBe('-300,000,000');
+    expect(formatAmountDraft('+0,300,000,000')).toBe('+300,000,000');
+  });
+
   it('does not reinterpret malformed values', () => {
     for (const value of ['1,,2', '1,20', '1 20', '12x', '-', '++1', '1.2']) {
       expect(parseAmountDraft(value)).toBeNull();
