@@ -5,6 +5,14 @@ export type FinanceBand = {
 };
 
 export type FinanceEvent = { age: number; amount: number };
+export const SPENDING_RECIPIENTS = [
+  'parent',
+  'child',
+  'partner',
+  'friend',
+] as const;
+export type SpendingRecipient = (typeof SPENDING_RECIPIENTS)[number];
+export type PlannedSpending = FinanceEvent & { recipient: SpendingRecipient };
 
 function financeEventEffectiveAge(
   event: FinanceEvent,
@@ -34,6 +42,7 @@ export type FinanceSettings = {
   annualReturnPct: number;
   inflationPct: number;
   bands: FinanceBand[];
+  spending?: PlannedSpending[];
   parentSpending?: FinanceEvent;
   inheritance?: FinanceEvent;
 };
@@ -49,6 +58,15 @@ export const MAX_FINANCE_YEN = 1_000_000_000_000_000;
 export const MIN_FINANCE_RATE_PCT = -99;
 export const MAX_FINANCE_RATE_PCT = 100;
 export const MAX_PROJECTION_AGE = 120;
+
+export function getPlannedSpending(
+  settings: FinanceSettings,
+): readonly PlannedSpending[] {
+  if (settings.spending !== undefined) return settings.spending;
+  return settings.parentSpending
+    ? [{ ...settings.parentSpending, recipient: 'parent' }]
+    : [];
+}
 
 function isYen(value: unknown): value is number {
   return (
@@ -97,7 +115,21 @@ export function isFinanceSettings(input: unknown): input is FinanceSettings {
       value.amount <= MAX_FINANCE_YEN
     );
   };
+  const isSpending = (entry: unknown): boolean => {
+    if (!entry || typeof entry !== 'object') return false;
+    const value = entry as Record<string, unknown>;
+    const recipient = value.recipient;
+    return (
+      isEvent(value) &&
+      SPENDING_RECIPIENTS.some(
+        (allowedRecipient) => allowedRecipient === recipient,
+      )
+    );
+  };
   if (
+    (candidate.spending !== undefined &&
+      (!Array.isArray(candidate.spending) ||
+        !candidate.spending.every(isSpending))) ||
     (candidate.parentSpending !== undefined &&
       !isEvent(candidate.parentSpending)) ||
     (candidate.inheritance !== undefined && !isEvent(candidate.inheritance))
@@ -149,19 +181,23 @@ export function projectFinance(
   if (currentAge >= horizonAge) {
     return { points, endBalance: balance, firstShortfallAge };
   }
-  const parent = settings.parentSpending;
+  const spending = getPlannedSpending(settings);
   const inheritance = options.includeInheritance
     ? settings.inheritance
     : undefined;
-  const parentAge = parent
-    ? financeEventEffectiveAge(parent, currentAge, horizonAge)
-    : null;
+  const spendingByAge = new Map<number, number>();
+  for (const entry of spending) {
+    const age = financeEventEffectiveAge(entry, currentAge, horizonAge);
+    if (age !== null)
+      spendingByAge.set(age, (spendingByAge.get(age) ?? 0) + entry.amount);
+  }
   const inheritanceAge = inheritance
     ? financeEventEffectiveAge(inheritance, currentAge, horizonAge)
     : null;
   const applyEvents = (age: number) => {
-    if (parent && parentAge === age) {
-      balance -= parent.amount;
+    const spendingAmount = spendingByAge.get(age);
+    if (spendingAmount !== undefined) {
+      balance -= spendingAmount;
       if (firstShortfallAge === null && balance < 0) firstShortfallAge = age;
     }
     if (inheritance && inheritanceAge === age) balance += inheritance.amount;

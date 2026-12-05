@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isFinanceSettings,
+  getPlannedSpending,
   MAX_FINANCE_YEN,
   MAX_PROJECTION_AGE,
   projectFinance,
@@ -41,6 +42,8 @@ describe('isFinanceSettings', () => {
     { inheritance: { age: 20.5, amount: 1 } },
     { inheritance: { age: 20, amount: 0 } },
     { parentSpending: { age: 20, amount: MAX_FINANCE_YEN + 1 } },
+    { spending: [{ age: 20, amount: 1, recipient: 'sibling' }] },
+    { spending: [{ age: 20, amount: 0, recipient: 'parent' }] },
     {
       bands: [
         { fromAge: 30, annualInflow: 0, annualOutflow: 0 },
@@ -58,11 +61,60 @@ describe('isFinanceSettings', () => {
       ],
     },
   ])('rejects invalid finance settings %#', (override) => {
-    expect(isFinanceSettings(settings(override))).toBe(false);
+    expect(isFinanceSettings({ ...settings(), ...override } as unknown)).toBe(
+      false,
+    );
   });
 });
 
 describe('projectFinance', () => {
+  it('supports each recipient and sums same-age spending without duplication', () => {
+    const spending: FinanceSettings['spending'] = [
+      { age: 41, amount: 10, recipient: 'parent' },
+      { age: 41, amount: 20, recipient: 'child' },
+      { age: 42, amount: 30, recipient: 'partner' },
+      { age: 43, amount: 40, recipient: 'friend' },
+    ] as const;
+    const result = projectFinance(settings({ assets: 200, spending }), 40, 44);
+    expect(result.points.map((point) => point.balance)).toEqual([
+      200, 170, 140, 100, 100,
+    ]);
+  });
+
+  it('keeps planned spending independent from inheritance and prefers it to legacy data', () => {
+    const input = settings({
+      assets: 100,
+      spending: [{ age: 41, amount: 75, recipient: 'friend' }],
+      parentSpending: { age: 41, amount: 10 },
+      inheritance: { age: 42, amount: 1_000_000 },
+    });
+    expect(getPlannedSpending(input)).toEqual(input.spending);
+    expect(projectFinance(input, 40, 42).endBalance).toBe(25);
+    expect(
+      projectFinance(input, 40, 42, { includeInheritance: true }).endBalance,
+    ).toBe(1_000_025);
+  });
+
+  it('accepts no inheritance and small inheritance without limiting spending', () => {
+    const input = settings({
+      assets: 100,
+      spending: [{ age: 41, amount: 150, recipient: 'partner' }],
+      inheritance: { age: 42, amount: 20 },
+    });
+    expect(projectFinance(input, 40, 42).firstShortfallAge).toBe(41);
+    expect(
+      projectFinance(input, 40, 42, { includeInheritance: true }).endBalance,
+    ).toBe(-30);
+  });
+
+  it('maps the legacy parent event unless spending is explicitly present', () => {
+    const legacy = settings({ parentSpending: { age: 41, amount: 25 } });
+    expect(getPlannedSpending(legacy)).toEqual([
+      { age: 41, amount: 25, recipient: 'parent' },
+    ]);
+    expect(getPlannedSpending({ ...legacy, spending: [] })).toEqual([]);
+    expect(projectFinance(legacy, 40, 42).endBalance).toBe(99_975);
+  });
   it('keeps a zero-rate, zero-flow asset unchanged at each birthday', () => {
     const result = projectFinance(settings(), 40, 43);
     expect(result.points).toEqual([

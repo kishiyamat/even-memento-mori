@@ -310,6 +310,45 @@ body {
   margin-block: 0.45rem;
   font-size: 0.76rem;
 }
+.mm-spending-add,
+.mm-spending-row button {
+  min-height: 2.65rem;
+  margin: 0.25rem 0.85rem;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: #f4f2eb;
+  color: #303128;
+  font: inherit;
+}
+.mm-spending-row {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 0.7fr) minmax(0, 1.3fr);
+  gap: 0 0.65rem;
+}
+.mm-spending-row legend,
+.mm-spending-row label:first-of-type,
+.mm-spending-row button {
+  grid-column: 1 / -1;
+}
+.mm-spending-row label {
+  margin-inline: 0 !important;
+}
+.mm-spending-row button {
+  justify-self: start;
+  margin-inline: 0;
+}
+.mm-spending-row select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.8rem;
+  border: 1px solid #c7c4ba;
+  border-radius: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
 .mm-advanced > summary {
   min-height: 2.8rem !important;
   padding-inline: 0.7rem !important;

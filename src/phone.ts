@@ -10,6 +10,10 @@ import {
   MAX_PROJECTION_AGE,
   MIN_FINANCE_RATE_PCT,
   type FinanceSettings,
+  SPENDING_RECIPIENTS,
+  type SpendingRecipient,
+  type PlannedSpending,
+  getPlannedSpending,
 } from './finance';
 import { validateSettings, type Language, type Settings } from './settings';
 import { ageFromBirthDate, birthDateForAge, isBirthDate } from './calendar';
@@ -72,21 +76,23 @@ type Copy = {
   currency: string;
   currencyNote: string;
   parentSection: string;
-  parentExpense: string;
   inheritance: string;
   eventAge: string;
   eventAgeHint: string;
-  parentAmountHint: string;
   inheritanceHint: string;
   excludedInheritance: string;
   baseline: string;
   withInheritance: string;
-  parentAmountLabel: string;
   inheritanceAmountLabel: string;
   balanceHeader: string;
   finalBalance: string;
-  invalidParentEvent: string;
   invalidInheritanceEvent: string;
+  addSpending: string;
+  recipient: string;
+  whatPay: string;
+  selfFundedHint: string;
+  recipientHint: string;
+  invalidSpending: string;
 };
 const copy: Record<Language, Copy> = {
   ja: {
@@ -140,27 +146,29 @@ const copy: Record<Language, Copy> = {
     currency: '通貨',
     currencyNote:
       '通貨を変えると単位表示だけが変わります。金額は換算されません。',
-    parentSection: '親のための支出と相続',
-    parentExpense: '親のために自分のお金で支払う支出',
+    parentSection: '大切な人への支出と相続',
     inheritance: '受け取る相続額（手取り見込み）',
     eventAge: 'あなたの年齢',
     eventAgeHint:
       'いまの年齢は今日として計算します。予定は今日から基準年齢までを対象にします。',
-    parentAmountHint:
-      '親自身のお金で払う分を除き、あなたが負担する額だけ入力してください。',
     inheritanceHint:
       '親御さん自身が使う予定のお金も考慮し、受け取る手取り額を入力します。',
     excludedInheritance: '相続を含まない試算',
     baseline: '相続なし',
     withInheritance: '相続あり',
-    parentAmountLabel: '負担額',
     inheritanceAmountLabel: '手取り額',
     balanceHeader: '資産額',
     finalBalance: '基準年齢時点の資産',
-    invalidParentEvent:
-      '親の支出は、年齢（0〜120）と正の金額を両方入力するか、両方空欄にしてください。',
     invalidInheritanceEvent:
       '相続は、年齢（0〜120）と正の金額を両方入力するか、両方空欄にしてください。',
+    addSpending: '支出予定を追加',
+    recipient: '支出先',
+    whatPay: '負担額',
+    selfFundedHint:
+      '支出は相続と切り離して、ご自身のお金で負担する予定額を入力してください。名前は入力不要です。上司・部下など、あなたにとって大切な人も選べます。',
+    recipientHint: '友人・大切な人には、上司や部下なども含まれます。',
+    invalidSpending:
+      '各支出予定に支出先、年齢（0〜120）、正の金額を入力してください。',
   },
   en: {
     title: 'Looking ahead',
@@ -214,27 +222,30 @@ const copy: Record<Language, Copy> = {
     currency: 'Currency',
     currencyNote:
       'Changing currency only changes the unit label; amounts are not converted.',
-    parentSection: 'Parent expenses and inheritance',
-    parentExpense: 'Parent expense paid from your own money',
+    parentSection: 'Spending for loved ones and inheritance',
     inheritance: 'Estimated net inheritance received',
     eventAge: 'Your age',
     eventAgeHint:
       'Your current age means today. The estimate covers events from today through the benchmark age.',
-    parentAmountHint:
-      'Enter only what you pay; exclude any amount paid with your parents’ own money.',
     inheritanceHint:
       'Estimate what you would receive after allowing for your parent’s own planned spending.',
     excludedInheritance: 'Estimate excludes inheritance',
     baseline: 'Without inheritance',
     withInheritance: 'With inheritance',
-    parentAmountLabel: 'Amount you pay',
     inheritanceAmountLabel: 'Net amount received',
     balanceHeader: 'Balance',
     finalBalance: 'Assets at benchmark age',
-    invalidParentEvent:
-      'For parent expenses, enter both an age (0–120) and a positive amount, or leave both blank.',
     invalidInheritanceEvent:
       'For inheritance, enter both an age (0–120) and a positive amount, or leave both blank.',
+    addSpending: 'Add planned spending',
+    recipient: 'Recipient',
+    whatPay: 'Amount you’ll pay',
+    selfFundedHint:
+      'Set each amount freely, independent of inheritance. Enter only what you plan to pay from your own money. No names needed.',
+    recipientHint:
+      'Friends & people who matter includes a boss, supervisor, or direct report.',
+    invalidSpending:
+      'For every spending row, choose a recipient and enter an age (0–120) and a positive amount.',
   },
 };
 type DraftBand = {
@@ -253,8 +264,11 @@ type Draft = {
   netFlow: string;
   bands: DraftBand[];
   currency: string;
-  parentAge: string;
-  parentAmount: string;
+  spending: {
+    recipient: SpendingRecipient | '';
+    age: string;
+    amount: string;
+  }[];
   inheritanceAge: string;
   inheritanceAmount: string;
 };
@@ -319,12 +333,13 @@ export function mountPhone(
     currency: isCurrencyCode(options.settings?.currency)
       ? options.settings!.currency!
       : defaultCurrency(navigator.language),
-    parentAge: options.settings?.finance?.parentSpending
-      ? String(options.settings.finance.parentSpending.age)
-      : '',
-    parentAmount: options.settings?.finance?.parentSpending
-      ? String(options.settings.finance.parentSpending.amount)
-      : '',
+    spending: options.settings?.finance
+      ? getPlannedSpending(options.settings.finance).map((item) => ({
+          recipient: item.recipient,
+          age: String(item.age),
+          amount: String(item.amount),
+        }))
+      : [],
     inheritanceAge: options.settings?.finance?.inheritance
       ? String(options.settings.finance.inheritance.age)
       : '',
@@ -369,7 +384,7 @@ export function mountPhone(
       )
       .join(
         '',
-      )}</select></label><p class="mm-note">${escape(c.currencyNote)}</p>${amountField('assets', `${c.assets.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`, draft.assets)}${returnPicker(returnChoice, draft.returnPct, c.returnPct, language)}${numberField('inflation', c.inflation, draft.inflation || '0', String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT))}${signedAmountField('netFlow', `${c.netFlow.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`, draft.netFlow || '0', c.signedHint)}<details class="mm-advanced" data-key="finance-advanced" ${open.has('finance-advanced') ? 'open' : ''}><summary>${language === 'ja' ? '年齢ごとに調整' : 'Add age based adjustments'}</summary><div class="mm-bands">${draft.bands.map((b, i) => bandFields(b, i, c, draft.currency)).join('')}</div><button type="button" class="mm-add">＋ ${c.addBand}</button></details><details class="mm-parent-events" data-key="parent-events" ${open.has('parent-events') ? 'open' : ''}><summary>${escape(c.parentSection)}</summary><p class="mm-note">${escape(c.eventAgeHint)}</p>${eventFields('parent', c.parentExpense, draft.parentAge, draft.parentAmount, c, draft.currency)}<p class="mm-note">${escape(c.parentAmountHint)}</p>${eventFields('inheritance', c.inheritance, draft.inheritanceAge, draft.inheritanceAmount, c, draft.currency)}<p class="mm-note">${escape(c.inheritanceHint)}</p></details></section><button class="mm-save" type="submit" ${busy ? 'disabled' : ''}>${c.save}</button><p role="status" aria-live="polite" class="mm-message">${escape(message)}</p></form><details class="mm-method"><summary>${c.details}</summary><p>${escape(c.provisionalAge)} ${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力値からの概算です。資産は税引後リターンを入力し、現在価値で試算します。' : 'Time values are estimates from your inputs. Asset estimates use your after-tax return and today’s money.'}</p></details></main>`;
+      )}</select></label><p class="mm-note">${escape(c.currencyNote)}</p>${amountField('assets', `${c.assets.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`, draft.assets)}${returnPicker(returnChoice, draft.returnPct, c.returnPct, language)}${numberField('inflation', c.inflation, draft.inflation || '0', String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT))}${signedAmountField('netFlow', `${c.netFlow.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`, draft.netFlow || '0', c.signedHint)}<details class="mm-advanced" data-key="finance-advanced" ${open.has('finance-advanced') ? 'open' : ''}><summary>${language === 'ja' ? '年齢ごとに調整' : 'Add age based adjustments'}</summary><div class="mm-bands">${draft.bands.map((b, i) => bandFields(b, i, c, draft.currency)).join('')}</div><button type="button" class="mm-add">＋ ${c.addBand}</button></details><details class="mm-parent-events" data-key="parent-events" ${open.has('parent-events') ? 'open' : ''}><summary>${escape(c.parentSection)}</summary><p class="mm-note">${escape(c.selfFundedHint)} ${escape(c.eventAgeHint)}</p><div class="mm-spending-rows">${draft.spending.map((row, i) => spendingFields(row, i, c, draft.currency, language)).join('')}</div><button type="button" class="mm-spending-add">＋ ${escape(c.addSpending)}</button><p class="mm-note">${escape(c.recipientHint)}</p>${eventFields('inheritance', c.inheritance, draft.inheritanceAge, draft.inheritanceAmount, c, draft.currency)}<p class="mm-note">${escape(c.inheritanceHint)}</p></details></section><button class="mm-save" type="submit" ${busy ? 'disabled' : ''}>${c.save}</button><p role="status" aria-live="polite" class="mm-message">${escape(message)}</p></form><details class="mm-method"><summary>${c.details}</summary><p>${escape(c.provisionalAge)} ${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力値からの概算です。資産は税引後リターンを入力し、現在価値で試算します。' : 'Time values are estimates from your inputs. Asset estimates use your after-tax return and today’s money.'}</p></details></main>`;
     if (busy)
       root
         .querySelectorAll<
@@ -427,6 +442,13 @@ export function mountPhone(
         language = (e.currentTarget as HTMLSelectElement).value as Language;
         render();
       });
+    root.querySelector('.mm-spending-add')?.addEventListener('click', () => {
+      collect(form);
+      draft.spending.push({ recipient: '', age: '', amount: '' });
+      open.add('finance');
+      open.add('parent-events');
+      render();
+    });
     root.querySelector('.mm-add')?.addEventListener('click', () => {
       collect(form);
       const draftAge = nullable(draft.age);
@@ -461,6 +483,12 @@ export function mountPhone(
         draft.bands.splice(Number(index), 1);
         render();
       }
+      const spendingIndex = target.dataset.removeSpending;
+      if (spendingIndex !== undefined) {
+        collect(form);
+        draft.spending.splice(Number(spendingIndex), 1);
+        render();
+      }
     });
     form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -478,8 +506,12 @@ export function mountPhone(
     draft.inflation = String(d.get('inflation') ?? '');
     draft.netFlow = String(d.get('netFlow') ?? '');
     draft.currency = String(d.get('currency') ?? draft.currency);
-    draft.parentAge = String(d.get('parentAge') ?? '');
-    draft.parentAmount = String(d.get('parentAmount') ?? '');
+    draft.spending = draft.spending.map((_, i) => ({
+      recipient: String(d.get(`recipient-${i}`) ?? '') as
+        SpendingRecipient | '',
+      age: String(d.get(`spendingAge-${i}`) ?? ''),
+      amount: String(d.get(`spendingAmount-${i}`) ?? ''),
+    }));
     draft.inheritanceAge = String(d.get('inheritanceAge') ?? '');
     draft.inheritanceAmount = String(d.get('inheritanceAmount') ?? '');
     draft.bands = draft.bands.map((_, i) => ({
@@ -503,10 +535,7 @@ export function mountPhone(
       };
     });
     const net = Number(netValue);
-    const parentSpending = parseOptionalEvent(
-      draft.parentAge,
-      draft.parentAmount,
-    );
+    const spending = draft.spending.map((row) => parseSpending(row));
     const inheritance = parseOptionalEvent(
       draft.inheritanceAge,
       draft.inheritanceAmount,
@@ -523,7 +552,14 @@ export function mountPhone(
         },
         ...legacyBands,
       ],
-      ...(parentSpending ? { parentSpending } : {}),
+      ...(spending.length
+        ? {
+            spending: spending.filter(
+              (item): item is PlannedSpending =>
+                item !== undefined && item !== null,
+            ),
+          }
+        : {}),
       ...(inheritance ? { inheritance } : {}),
     };
     const financeComplete =
@@ -532,7 +568,7 @@ export function mountPhone(
       returnChoice !== null &&
       netValue !== null &&
       bandValues.every((v) => v !== null) &&
-      parentSpending !== null &&
+      spending.every((row) => row !== null) &&
       inheritance !== null &&
       draft.bands.every((b) => b.fromAge !== '' && b.annualInflow !== '');
     const birthDate =
@@ -560,10 +596,11 @@ export function mountPhone(
           )
         : null;
     if (!next) {
-      const invalidParent = parentSpending === null;
+      const invalidSpendingRow = spending.findIndex((row) => row === null);
+      const invalidParent = invalidSpendingRow >= 0;
       const invalidInheritance = inheritance === null;
       message = invalidParent
-        ? t().invalidParentEvent
+        ? t().invalidSpending
         : invalidInheritance
           ? t().invalidInheritanceEvent
           : t().invalid;
@@ -577,7 +614,10 @@ export function mountPhone(
       if (invalidParent || invalidInheritance) open.add('parent-events');
       render();
       const target = invalidParent
-        ? eventInvalidField('parent', draft.parentAge)
+        ? spendingInvalidField(
+            draft.spending[invalidSpendingRow],
+            invalidSpendingRow,
+          )
         : invalidInheritance
           ? eventInvalidField('inheritance', draft.inheritanceAge)
           : section === 'finance' && draft.assets.trim() === ''
@@ -701,14 +741,67 @@ function bandFields(b: DraftBand, i: number, c: Copy, currency: string) {
   return `<fieldset class="mm-band"><legend>${escape(c.fromAge)} ${i + 1}</legend>${numberField(`fromAge-${i}`, c.fromAge, b.fromAge, '0', String(MAX_PROJECTION_AGE))}${signedAmountField(`net-${i}`, `${c.netFlow.replace(/\s*\([^)]*\)/, '')} (${escape(currency)})`, b.annualInflow, c.signedHint)}<button type="button" data-remove="${i}" aria-label="${c.remove}">${c.remove}</button></fieldset>`;
 }
 function eventFields(
-  prefix: 'parent' | 'inheritance',
+  prefix: 'inheritance',
   label: string,
   age: string,
   amount: string,
   c: Copy,
   currency: string,
 ) {
-  return `<fieldset class="mm-event"><legend>${escape(label)}</legend>${numberField(`${prefix}Age`, c.eventAge, age, '0', String(MAX_PROJECTION_AGE))}${amountField(`${prefix}Amount`, `${prefix === 'parent' ? c.parentAmountLabel : c.inheritanceAmountLabel} (${escape(currency)})`, amount)}</fieldset>`;
+  return `<fieldset class="mm-event"><legend>${escape(label)}</legend>${numberField(`${prefix}Age`, c.eventAge, age, '0', String(MAX_PROJECTION_AGE))}${amountField(`${prefix}Amount`, `${c.inheritanceAmountLabel} (${escape(currency)})`, amount)}</fieldset>`;
+}
+function spendingFields(
+  row: Draft['spending'][number],
+  index: number,
+  c: Copy,
+  currency: string,
+  language: Language,
+) {
+  const destinations: Record<SpendingRecipient, string> =
+    language === 'ja'
+      ? {
+          parent: '親',
+          child: '子ども',
+          partner: '恋人・パートナー',
+          friend: '友人・大切な人',
+        }
+      : {
+          parent: 'Parents',
+          child: 'Children',
+          partner: 'Partner',
+          friend: 'Friends & people who matter',
+        };
+  return `<fieldset class="mm-event mm-spending-row"><legend>${language === 'ja' ? '支出予定' : 'Planned expense'}</legend><label>${escape(c.recipient)}<select name="recipient-${index}"><option value="">${language === 'ja' ? '選択してください' : 'Choose one'}</option>${SPENDING_RECIPIENTS.map((value) => `<option value="${value}" ${row.recipient === value ? 'selected' : ''}>${escape(destinations[value])}</option>`).join('')}</select></label>${numberField(`spendingAge-${index}`, c.eventAge, row.age, '0', String(MAX_PROJECTION_AGE))}${amountField(`spendingAmount-${index}`, `${c.whatPay} (${currency})`, row.amount)}<button type="button" data-remove-spending="${index}" aria-label="${escape(c.remove)}">${escape(c.remove)}</button></fieldset>`;
+}
+function parseSpending(
+  row: Draft['spending'][number],
+): PlannedSpending | null | undefined {
+  if (!row.recipient && !row.age.trim() && !row.amount.trim()) return undefined;
+  if (!SPENDING_RECIPIENTS.includes(row.recipient as SpendingRecipient))
+    return null;
+  const event = parseOptionalEvent(row.age, row.amount);
+  return event
+    ? { ...event, recipient: row.recipient as SpendingRecipient }
+    : null;
+}
+function spendingInvalidField(row: Draft['spending'][number], index: number) {
+  if (!SPENDING_RECIPIENTS.includes(row.recipient as SpendingRecipient))
+    return document.querySelector<HTMLSelectElement>(
+      `[name="recipient-${index}"]`,
+    );
+  const age = Number(row.age);
+  if (
+    !row.age.trim() ||
+    !Number.isInteger(age) ||
+    age < 0 ||
+    age > MAX_PROJECTION_AGE
+  )
+    return document.querySelector<HTMLInputElement>(
+      `[name="spendingAge-${index}"]`,
+    );
+  return document.querySelector<HTMLInputElement>(
+    `[name="spendingAmount-${index}"]`,
+  );
 }
 function parseOptionalEvent(
   age: string,

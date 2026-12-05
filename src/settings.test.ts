@@ -64,6 +64,37 @@ describe('settings persistence', () => {
     );
   });
 
+  it('saves and restores new planned spending entries in version 4', async () => {
+    const withSpending: Settings = {
+      ...sample,
+      finance: {
+        ...sample.finance!,
+        spending: [
+          { age: 70, amount: 1_000_000, recipient: 'parent' },
+          { age: 72, amount: 2_000_000, recipient: 'child' },
+          { age: 74, amount: 3_000_000, recipient: 'partner' },
+          { age: 76, amount: 4_000_000, recipient: 'friend' },
+        ],
+      },
+    };
+    let stored = '';
+    const storage = {
+      setLocalStorage: vi.fn(async (_key: string, value: string) => {
+        stored = value;
+        return true;
+      }),
+      getLocalStorage: vi.fn(async () => stored),
+    };
+    await saveSettings(storage, withSpending);
+    expect(JSON.parse(stored)).toMatchObject({
+      version: 4,
+      settings: withSpending,
+    });
+    await expect(loadSettings(storage, '2026-12-05')).resolves.toEqual(
+      withSpending,
+    );
+  });
+
   it('migrates v1 birth date and language without writing the migration', async () => {
     const storage = {
       getLocalStorage: vi.fn(async () =>
