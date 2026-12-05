@@ -1,13 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" style="color-scheme: dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#171816" />
     <title>Memento Mori</title>
   </head>
-  <body>
+  <body
+    style="margin: 0; background: #171816; color: #f1f0e9; color-scheme: dark"
+  >
     <div id="app" aria-busy="true"></div>
-    <p id="device-status" role="status" hidden></p>
+    <p
+      id="device-status"
+      role="status"
+      hidden
+      style="
+        color: #f1f0e9;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      "
+    ></p>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

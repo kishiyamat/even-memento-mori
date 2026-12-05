@@ -16,11 +16,32 @@ import {
 } from './settings';
 import './phone.css';
 
-const labels: Record<Language, Record<string, string>> = {
+type Labels = {
+  title: string;
+  birth: string;
+  lifespan: string;
+  language: string;
+  items: string;
+  spring: string;
+  summer: string;
+  month: string;
+  day: string;
+  save: string;
+  premise: string;
+  definitions: string;
+  invalid: string;
+  failed: string;
+  result: string;
+  saved: string;
+  dateHint: string;
+  itemSummary: (count: number) => string;
+  seasonSummary: (spring: MonthDay, summer: MonthDay) => string;
+};
+const labels: Record<Language, Labels> = {
   en: {
-    title: 'Memento Mori',
+    title: 'Settings',
     birth: 'Date of birth',
-    lifespan: 'Assumed lifespan (years)',
+    lifespan: 'Lifespan (years)',
     language: 'Language',
     items: 'Show on Even G2',
     spring: 'Spring begins',
@@ -38,20 +59,23 @@ const labels: Record<Language, Record<string, string>> = {
       'Settings could not be saved. Your last saved settings are still in use. Please try again.',
     result: 'Current remaining time',
     saved: 'Settings saved.',
+    dateHint: 'Choose a date',
+    itemSummary: (count: number) => `${count} selected`,
+    seasonSummary: (spring, summer) =>
+      `Spring ${spring.month}/${spring.day} · Summer ${summer.month}/${summer.day}`,
   },
   ja: {
-    title: 'メメント・モリ',
+    title: '設定',
     birth: '生年月日',
     lifespan: '想定寿命（年）',
     language: '表示言語',
-    items: 'Even G2に表示する項目',
+    items: 'G2の表示項目',
     spring: '春の基準日',
     summer: '夏の基準日',
     month: '月',
     day: '日',
     save: '設定を保存',
-    premise:
-      '想定寿命は人生を考えるための仮定であり、個人の死亡日を予測するものではありません。',
+    premise: '想定寿命は計算上の仮定です。個人の死亡日は予測しません。',
     definitions:
       '回数は今日を含み、想定終了日を含みません。週末は土曜日を数えます。春と夏は選択した日を年1回数えます。クリスマスは12月25日、誕生日は生年月日の月日、年末年始は1月1日です。春・夏の基準日や誕生日が2月29日の場合、平年は2月28日に数えます。',
     invalid:
@@ -60,6 +84,10 @@ const labels: Record<Language, Record<string, string>> = {
       '設定を保存できませんでした。最後に保存した設定を使用中です。もう一度お試しください。',
     result: '現在の残り時間',
     saved: '設定を保存しました。',
+    dateHint: '日付を選択',
+    itemSummary: (count: number) => `${count}項目`,
+    seasonSummary: (spring, summer) =>
+      `春 ${spring.month}月${spring.day}日 ・ 夏 ${summer.month}月${summer.day}日`,
   },
 };
 
@@ -129,6 +157,7 @@ export function mountPhone(
   let message = '';
   let busy = false;
   let results: HTMLElement;
+  const openDisclosures = new Set<string>();
 
   function refreshResults(): void {
     const content = saved
@@ -140,14 +169,42 @@ export function mountPhone(
   function render(): void {
     const text = labels[language];
     document.documentElement.lang = language;
-    root.innerHTML = `<main class="memento-phone"><header><h1>${text.title}</h1><label>${text.language}<select name="language" ${busy ? 'disabled' : ''}><option value="en" ${language === 'en' ? 'selected' : ''}>English</option><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option></select></label></header>
-      <form novalidate><label>${text.birth}<input name="birthDate" type="date" value="${escapeHtml(draft.birthDate)}" required ${busy ? 'disabled' : ''}></label>
-      <label>${text.lifespan}<input name="lifespan" type="number" min="1" step="1" value="${escapeHtml(draft.lifespan)}" required ${busy ? 'disabled' : ''}></label>
-      <fieldset ${busy ? 'disabled' : ''}><legend>${text.items}</legend>${METRIC_KEYS.map((key) => `<label class="memento-check"><input type="checkbox" name="items" value="${key}" ${draft.items.includes(key) ? 'checked' : ''}>${metricLabels[language][key]}</label>`).join('')}</fieldset>
-      ${seasonControl('spring', text.spring, draft.spring, language, busy)}${seasonControl('summer', text.summer, draft.summer, language, busy)}
-      <p>${text.premise}</p><p class="memento-definitions">${text.definitions}</p><button type="submit" ${busy ? 'disabled' : ''}>${text.save}</button><p role="status" aria-live="polite">${message}</p></form>
+    const wasOpen = (key: string) => (openDisclosures.has(key) ? 'open' : '');
+    root.innerHTML = `<main class="memento-phone"><header><h1>${text.title}</h1><label class="memento-language"><span class="visually-hidden">${text.language}</span><select name="language" aria-label="${text.language}" ${busy ? 'disabled' : ''}><option value="en" ${language === 'en' ? 'selected' : ''}>EN</option><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option></select></label></header>
+      <form novalidate><div class="memento-primary"><label>${text.birth}<span class="memento-date-wrap"><input name="birthDate" type="date" value="${escapeHtml(draft.birthDate)}" aria-label="${text.birth}" required ${busy ? 'disabled' : ''}><span class="memento-date-hint" aria-hidden="true">${text.dateHint}</span></span></label>
+      <label>${text.lifespan}<input name="lifespan" type="number" min="1" step="1" value="${escapeHtml(draft.lifespan)}" required ${busy ? 'disabled' : ''}></label></div>
+      <p class="memento-premise">${text.premise}</p>
+      <details class="memento-disclosure" data-disclosure="items" ${wasOpen('items')}><summary><span>${text.items}</span><span class="memento-summary-value">${text.itemSummary(draft.items.length)}</span></summary><div class="memento-item-grid">${METRIC_KEYS.map((key) => `<label class="memento-check"><input type="checkbox" name="items" value="${key}" ${draft.items.includes(key) ? 'checked' : ''} ${busy ? 'disabled' : ''}><span>${metricLabels[language][key]}</span></label>`).join('')}</div></details>
+      <details class="memento-disclosure" data-disclosure="seasons" ${wasOpen('seasons')}><summary><span>${language === 'ja' ? '季節の基準日' : 'Season dates'}</span><span class="memento-summary-value">${text.seasonSummary(draft.spring, draft.summer)}</span></summary><div class="memento-season-grid">${seasonControl('spring', text.spring, draft.spring, language, busy)}${seasonControl('summer', text.summer, draft.summer, language, busy)}</div><p class="memento-definitions">${text.definitions}</p></details>
+      <button type="submit" ${busy ? 'disabled' : ''}>${text.save}</button><p class="memento-status" role="status" aria-live="polite">${message}</p></form>
       <section class="memento-results" aria-live="polite"></section></main>`;
     results = root.querySelector<HTMLElement>('.memento-results')!;
+    root
+      .querySelectorAll<HTMLDetailsElement>('.memento-disclosure')
+      .forEach((details) => {
+        if (details.open) openDisclosures.add(details.dataset.disclosure ?? '');
+        details.addEventListener('toggle', () => {
+          const key = details.dataset.disclosure ?? '';
+          if (details.open) openDisclosures.add(key);
+          else openDisclosures.delete(key);
+        });
+      });
+    root.querySelectorAll<HTMLInputElement>('input').forEach((input) =>
+      input.addEventListener('input', () => {
+        const form = root.querySelector('form')!;
+        collect(form);
+        const count = root.querySelector('.memento-summary-value');
+        if (count) count.textContent = text.itemSummary(draft.items.length);
+        const summaries = root.querySelectorAll<HTMLElement>(
+          '.memento-summary-value',
+        );
+        if (summaries[1])
+          summaries[1].textContent = text.seasonSummary(
+            draft.spring,
+            draft.summer,
+          );
+      }),
+    );
     refreshResults();
     const form = root.querySelector('form')!;
     root
@@ -194,7 +251,29 @@ export function mountPhone(
       !isMonthDay(draft.summer)
     ) {
       message = labels[language].invalid;
+      const invalidField = !isBirthDate(draft.birthDate, today)
+        ? 'birthDate'
+        : !isLifespan(draft.birthDate, lifespan)
+          ? 'lifespan'
+          : !draft.items.length
+            ? 'items'
+            : !isMonthDay(draft.spring)
+              ? 'springMonth'
+              : 'summerMonth';
+      const invalidSection =
+        invalidField === 'items'
+          ? 'items'
+          : ['springMonth', 'summerMonth'].includes(invalidField)
+            ? 'seasons'
+            : '';
       render();
+      if (invalidSection) {
+        openDisclosures.add(invalidSection);
+        root.querySelector<HTMLDetailsElement>(
+          `[data-disclosure="${invalidSection}"]`,
+        )!.open = true;
+      }
+      root.querySelector<HTMLInputElement>(`[name="${invalidField}"]`)?.focus();
       return;
     }
     const next: Settings = {
