@@ -233,7 +233,8 @@ body {
   padding: 0.8rem 0.85rem 0.2rem;
   font-size: 1.05rem;
 }
-.mm-money select {
+.mm-money select,
+.mm-phone select[name='peopleFrequency'] {
   min-height: 2.6rem;
   width: 100%;
   border: 1px solid #c7c4ba;

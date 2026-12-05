@@ -63,6 +63,7 @@ describe('createGlasses', () => {
     });
 
     expect(startupText(bridge)).toContain('LOVED ONES');
+    expect(startupText(bridge)).toContain('weeks together');
     expect(startupText(bridge)).not.toContain('1990');
     expect(
       vi.mocked(bridge.createStartUpPageContainer).mock.calls[0][0]
@@ -121,7 +122,14 @@ describe('createGlasses', () => {
       today: () => '2026-12-05',
     });
     expect(startupText(bridge)).toContain('大切な人');
-    expect(startupText(bridge)).toContain('時間');
+    expect(startupText(bridge)).toContain('週');
+    emit({
+      sysEvent: new Sys_ItemEvent({
+        eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
+      }),
+    });
+    await Promise.resolve();
+    expect(latestText(bridge)).toContain('時間');
     emit({
       sysEvent: new Sys_ItemEvent({
         eventType: OsEventTypeList.DOUBLE_CLICK_EVENT,

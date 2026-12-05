@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_STARTING_AGE,
+  getPeopleFrequency,
   defaultLanguage,
   loadSettings,
   saveSettings,
@@ -149,6 +150,40 @@ describe('settings persistence', () => {
     await expect(
       loadSettings(storage, '2026-12-05'),
     ).resolves.not.toHaveProperty('financeRequiresReturnReview');
+  });
+
+  it('migrates legacy numeric people hours provisionally and honors explicit unset', () => {
+    const legacy = validateSettings({ ...sample }, '2026-12-05')!;
+    expect(legacy).not.toHaveProperty('peopleFrequency');
+    expect(getPeopleFrequency(legacy)).toBe('weekly');
+    expect(getPeopleFrequency({ ...legacy, peopleHoursPerWeek: 0 })).toBe(
+      'none',
+    );
+    expect(getPeopleFrequency({ ...legacy, peopleFrequency: null })).toBeNull();
+    expect(
+      validateSettings({ ...sample, peopleFrequency: null }, '2026-12-05')
+        ?.peopleFrequency,
+    ).toBeNull();
+  });
+
+  it('does not combine new people frequency with work hours, but retains legacy combined validation', () => {
+    expect(
+      validateSettings(
+        { ...sample, peopleHoursPerWeek: 130, workHoursPerWeek: 40 },
+        '2026-12-05',
+      ),
+    ).toBeNull();
+    expect(
+      validateSettings(
+        {
+          ...sample,
+          peopleFrequency: 'weekly',
+          peopleHoursPerWeek: 130,
+          workHoursPerWeek: 40,
+        },
+        '2026-12-05',
+      ),
+    ).not.toBeNull();
   });
 
   it('returns null for malformed records and propagates storage read errors', async () => {

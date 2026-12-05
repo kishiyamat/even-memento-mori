@@ -4,16 +4,32 @@ import { isCurrencyCode } from './currency';
 import { isFinanceSettings, type FinanceSettings } from './finance';
 
 export type Language = 'en' | 'ja';
+export const PEOPLE_FREQUENCIES = [
+  'weekly',
+  'biweekly',
+  'monthly',
+  'quarterly',
+  'annually',
+  'none',
+] as const;
+export type PeopleFrequency = (typeof PEOPLE_FREQUENCIES)[number];
 export type Settings = {
   birthDate: string;
   language: Language;
   peopleHoursPerWeek: number | null;
+  peopleFrequency?: PeopleFrequency | null;
   workHoursPerWeek: number | null;
   workEndAge: number | null;
   finance: FinanceSettings | null;
   currency?: string;
   financeRequiresReturnReview?: true;
 };
+
+export function getPeopleFrequency(settings: Settings): PeopleFrequency | null {
+  if (settings.peopleFrequency !== undefined) return settings.peopleFrequency;
+  if (settings.peopleHoursPerWeek === null) return null;
+  return settings.peopleHoursPerWeek > 0 ? 'weekly' : 'none';
+}
 
 const STORAGE_KEY = 'memento-mori.settings';
 const VERSION = 4;
@@ -33,6 +49,7 @@ export function validateSettings(
     return null;
 
   const peopleHoursPerWeek = candidate.peopleHoursPerWeek ?? null;
+  const peopleFrequency = candidate.peopleFrequency;
   const workHoursPerWeek = candidate.workHoursPerWeek ?? null;
   const workEndAge = candidate.workEndAge ?? null;
   const finance = candidate.finance ?? null;
@@ -44,10 +61,17 @@ export function validateSettings(
       Number.isFinite(hours) &&
       hours >= 0 &&
       hours <= 168);
+  const validPeopleFrequency = (
+    frequency: unknown,
+  ): frequency is PeopleFrequency | null =>
+    frequency === null ||
+    PEOPLE_FREQUENCIES.some((choice) => choice === frequency);
   if (
+    (peopleFrequency !== undefined && !validPeopleFrequency(peopleFrequency)) ||
     !validHours(peopleHoursPerWeek) ||
     !validHours(workHoursPerWeek) ||
-    (peopleHoursPerWeek !== null &&
+    (peopleFrequency === undefined &&
+      peopleHoursPerWeek !== null &&
       workHoursPerWeek !== null &&
       peopleHoursPerWeek + workHoursPerWeek > 168) ||
     (workEndAge !== null &&
@@ -65,6 +89,9 @@ export function validateSettings(
     birthDate: candidate.birthDate,
     language: candidate.language,
     peopleHoursPerWeek,
+    ...(peopleFrequency === undefined
+      ? {}
+      : { peopleFrequency: peopleFrequency as PeopleFrequency | null }),
     workHoursPerWeek,
     workEndAge,
     finance,

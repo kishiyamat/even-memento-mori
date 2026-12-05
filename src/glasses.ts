@@ -10,7 +10,7 @@ import {
 } from '@evenrealities/even_hub_sdk';
 import { calculateProjection, LIFE_EXPECTANCY } from './projection';
 import { compactCurrency, formatCurrency } from './currency';
-import type { Language, Settings } from './settings';
+import { getPeopleFrequency, type Language, type Settings } from './settings';
 
 type GlassesOptions = {
   getSettings: () => Settings | null;
@@ -68,16 +68,17 @@ function makePages(
   }
 
   const pages: Page[] = [];
+  const peopleFrequency = getPeopleFrequency(settings);
   pages.push({
     title: text.people,
     value:
-      projection.peopleHours === null
+      projection.peopleWeeks === null
         ? text.configure
         : projection.remainingDays === 0 &&
-            settings.peopleHoursPerWeek !== null &&
-            settings.peopleHoursPerWeek > 0
+            peopleFrequency !== null &&
+            peopleFrequency !== 'none'
           ? text.periodEnded
-          : `${formatNumber(projection.peopleHours, language)}\n${text.hours}`,
+          : `${formatNumber(projection.peopleWeeks, language)}\n${language === 'ja' ? '週' : 'weeks together'}`,
   });
   pages.push({
     title: text.work,

@@ -5,6 +5,7 @@ import {
   type FinanceProjection,
 } from './finance';
 import type { Settings } from './settings';
+import { getPeopleFrequency } from './settings';
 
 export const LIFE_EXPECTANCY = 84.13;
 export const LIFE_DATA_YEAR = 2024;
@@ -15,6 +16,17 @@ const BENCHMARK_AGE = Math.floor(LIFE_EXPECTANCY);
 const BENCHMARK_EXTRA_DAYS = Math.round(
   (LIFE_EXPECTANCY - BENCHMARK_AGE) * 365.2425,
 );
+const PEOPLE_INTERVAL_DAYS: Record<
+  Exclude<ReturnType<typeof getPeopleFrequency>, null>,
+  number
+> = {
+  weekly: 7,
+  biweekly: 14,
+  monthly: 365.2425 / 12,
+  quarterly: 365.2425 / 4,
+  annually: 365.2425,
+  none: Infinity,
+};
 
 function anniversary(birth: DateParts, age: number): DateParts {
   const year = birth.year + age;
@@ -39,7 +51,7 @@ function fractionalAge(birth: DateParts, ordinal: number): number {
 export type Projection = {
   currentAge: number;
   remainingDays: number;
-  peopleHours: number | null;
+  peopleWeeks: number | null;
   workHours: number | null;
   finance: FinanceProjection | null;
   financeWithInheritance: FinanceProjection | null;
@@ -61,10 +73,11 @@ export function calculateProjection(
   const horizonOrdinal =
     toOrdinal(anniversary(birth, BENCHMARK_AGE)) + BENCHMARK_EXTRA_DAYS;
   const remainingDays = Math.max(0, horizonOrdinal - currentOrdinal);
-  const peopleHours =
-    settings.peopleHoursPerWeek === null
+  const frequency = getPeopleFrequency(settings);
+  const peopleWeeks =
+    frequency === null
       ? null
-      : (remainingDays / 7) * settings.peopleHoursPerWeek;
+      : Math.floor(remainingDays / PEOPLE_INTERVAL_DAYS[frequency]);
 
   let workHours: number | null = null;
   if (settings.workHoursPerWeek !== null) {
@@ -102,7 +115,7 @@ export function calculateProjection(
   return {
     currentAge,
     remainingDays,
-    peopleHours,
+    peopleWeeks,
     workHours,
     finance,
     financeWithInheritance,

@@ -17,8 +17,53 @@ describe('life projection', () => {
     const result = calculateProjection(settings, '2024-02-28');
     expect(result.currentAge).toBeCloseTo(24);
     expect(result.remainingDays).toBeGreaterThan(60 * 365);
-    expect(result.peopleHours).toBeCloseTo((result.remainingDays / 7) * 10);
+    expect(result.peopleWeeks).toBe(Math.floor(result.remainingDays / 7));
     expect(LIFE_EXPECTANCY).toBe(84.13);
+  });
+
+  it('counts complete intervals using the selected frequency and shared day horizon', () => {
+    const cases = [
+      ['weekly', 7],
+      ['biweekly', 14],
+      ['monthly', 365.2425 / 12],
+      ['quarterly', 365.2425 / 4],
+      ['annually', 365.2425],
+    ] as const;
+    for (const [peopleFrequency, intervalDays] of cases) {
+      const result = calculateProjection(
+        { ...settings, birthDate: '1986-12-05', peopleFrequency },
+        '2070-01-22',
+      );
+      expect(result.peopleWeeks).toBe(
+        Math.floor(result.remainingDays / intervalDays),
+      );
+    }
+    expect(
+      calculateProjection(
+        { ...settings, peopleFrequency: 'none' },
+        '2024-02-28',
+      ).peopleWeeks,
+    ).toBe(0);
+    expect(
+      calculateProjection({ ...settings, peopleFrequency: null }, '2024-02-28')
+        .peopleWeeks,
+    ).toBeNull();
+  });
+
+  it('floors interval boundaries and returns zero at the horizon', () => {
+    const weekBefore = calculateProjection(
+      { ...settings, peopleFrequency: 'weekly' },
+      '2024-02-28',
+    );
+    expect(weekBefore.peopleWeeks).toBe(
+      Math.floor(weekBefore.remainingDays / 7),
+    );
+    expect(
+      calculateProjection(
+        { ...settings, peopleFrequency: 'weekly' },
+        '2084-04-17',
+      ).peopleWeeks,
+    ).toBe(0);
   });
 
   it('ends work on the configured birthday and makes unconfigured estimates null', () => {

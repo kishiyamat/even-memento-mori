@@ -15,7 +15,14 @@ import {
   type PlannedSpending,
   getPlannedSpending,
 } from './finance';
-import { validateSettings, type Language, type Settings } from './settings';
+import {
+  getPeopleFrequency,
+  PEOPLE_FREQUENCIES,
+  validateSettings,
+  type Language,
+  type PeopleFrequency,
+  type Settings,
+} from './settings';
 import { ageFromBirthDate, birthDateForAge, isBirthDate } from './calendar';
 import { DEFAULT_STARTING_AGE } from './settings';
 import {
@@ -63,6 +70,12 @@ type Copy = {
   age: string;
   balance: string;
   peopleHours: string;
+  peopleWeeks: string;
+  peopleUnset: string;
+  peopleFrequencyLabel: string;
+  peopleFrequencyHint: string;
+  legacyFrequencyHint: string;
+  frequencyNames: Record<PeopleFrequency | '', string>;
   workHours: string;
   annual: string;
   optional: string;
@@ -132,6 +145,22 @@ const copy: Record<Language, Copy> = {
     age: '年齢',
     balance: '資産額（現在の円）',
     peopleHours: '基準日まで',
+    peopleWeeks: '基準日まで',
+    peopleFrequencyHint:
+      '普段の頻度から、基準日までに一緒に過ごせる週数を見積もります。',
+    peopleUnset: '未設定',
+    peopleFrequencyLabel: '一緒に過ごす頻度',
+    legacyFrequencyHint:
+      '以前の時間設定を「毎週」として扱っています。保存するとこの頻度に更新されます。',
+    frequencyNames: {
+      '': '未設定',
+      weekly: '毎週',
+      biweekly: '2週間に1回',
+      monthly: '月1回',
+      quarterly: '3か月に1回',
+      annually: '年1回',
+      none: '予定なし',
+    },
     workHours: '残りの勤務時間',
     annual: '年',
     optional: '任意',
@@ -207,6 +236,22 @@ const copy: Record<Language, Copy> = {
     age: 'Age',
     balance: 'Assets (today’s JPY)',
     peopleHours: 'To benchmark',
+    peopleWeeks: 'To benchmark',
+    peopleFrequencyHint:
+      'Estimates the weeks you’ll spend together at this frequency.',
+    peopleUnset: 'Not set',
+    peopleFrequencyLabel: 'How often you spend time together',
+    legacyFrequencyHint:
+      'Your previous hours setting is treated as weekly. Saving updates it to this frequency.',
+    frequencyNames: {
+      '': 'Not set',
+      weekly: 'Weekly',
+      biweekly: 'Every 2 weeks',
+      monthly: 'Monthly',
+      quarterly: 'Every 3 months',
+      annually: 'Annually',
+      none: 'No plans',
+    },
     workHours: 'Remaining work',
     annual: 'yr',
     optional: 'Optional',
@@ -256,7 +301,7 @@ type DraftBand = {
 };
 type Draft = {
   age: string;
-  peopleHours: string;
+  peopleFrequency: string;
   workHours: string;
   workEndAge: string;
   assets: string;
@@ -290,10 +335,9 @@ export function mountPhone(
   const saved = { current: options.settings };
   const draft: Draft = {
     age: String(initialAge ?? DEFAULT_STARTING_AGE),
-    peopleHours:
-      options.settings?.peopleHoursPerWeek == null
-        ? ''
-        : String(options.settings.peopleHoursPerWeek),
+    peopleFrequency: options.settings
+      ? (getPeopleFrequency(options.settings) ?? '')
+      : '',
     workHours:
       options.settings?.workHoursPerWeek == null
         ? ''
@@ -379,7 +423,7 @@ export function mountPhone(
       : null;
     const profileSummary = `${existingAge === null ? draft.age : existingAge}${c.ageSummary}`;
     const referenceAge = nullable(draft.age) ?? DEFAULT_STARTING_AGE;
-    root.innerHTML = `<main class="mm-phone"><header><h1>${c.title}</h1><label class="mm-language"><span class="sr-only">${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label></header>${cards}${p?.finance ? financeResult(p.finance, p.financeWithInheritance, language, c, currency) : ''}<form novalidate><details data-key="profile" ${open.has('profile') ? 'open' : ''}><summary>${c.profile}<small>${escape(profileSummary)}</small></summary>${ageField('age', c.startingAge, draft.age, false, language)}<p class="mm-note">${escape(c.provisionalAge)}</p></details><details data-key="time" ${open.has('time') ? 'open' : ''}><summary>${c.time}</summary><fieldset><legend>${c.people}</legend>${numberField('peopleHours', c.hoursWeek, draft.peopleHours, '0', '168')}</fieldset><fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${ageField('workEndAge', c.endAge, draft.workEndAge, true, language)}</fieldset></details><section class="mm-money"><h2>${c.money}</h2><p class="mm-note">${saved.current?.financeRequiresReturnReview ? escape(c.returnReview) : language === 'ja' ? '基準年齢時点の資産を現在価値で試算します。' : 'Shows an estimate in today’s money at the benchmark age.'}</p><label>${escape(c.currency)}<select name="currency">${currencyChoices()
+    root.innerHTML = `<main class="mm-phone"><header><h1>${c.title}</h1><label class="mm-language"><span class="sr-only">${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label></header>${cards}${p?.finance ? financeResult(p.finance, p.financeWithInheritance, language, c, currency) : ''}<form novalidate><details data-key="profile" ${open.has('profile') ? 'open' : ''}><summary>${c.profile}<small>${escape(profileSummary)}</small></summary>${ageField('age', c.startingAge, draft.age, false, language)}<p class="mm-note">${escape(c.provisionalAge)}</p></details><details data-key="time" ${open.has('time') ? 'open' : ''}><summary>${c.time}</summary><fieldset><legend>${c.people}</legend>${peopleFrequencyField(draft.peopleFrequency, c)}<p class="mm-note">${escape(c.peopleFrequencyHint)}</p>${saved.current && !('peopleFrequency' in saved.current) && saved.current.peopleHoursPerWeek != null && saved.current.peopleHoursPerWeek > 0 ? `<p class="mm-note">${escape(c.legacyFrequencyHint)}</p>` : ''}</fieldset><fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${ageField('workEndAge', c.endAge, draft.workEndAge, true, language)}</fieldset></details><section class="mm-money"><h2>${c.money}</h2><p class="mm-note">${saved.current?.financeRequiresReturnReview ? escape(c.returnReview) : language === 'ja' ? '基準年齢時点の資産を現在価値で試算します。' : 'Shows an estimate in today’s money at the benchmark age.'}</p><label>${escape(c.currency)}<select name="currency">${currencyChoices()
       .map(
         (code) =>
           `<option value="${escape(code)}" ${draft.currency === code ? 'selected' : ''}>${escape(code)}</option>`,
@@ -525,7 +569,7 @@ export function mountPhone(
   function collect(form: HTMLFormElement) {
     const d = new FormData(form);
     draft.age = String(d.get('age') ?? '');
-    draft.peopleHours = String(d.get('peopleHours') ?? '');
+    draft.peopleFrequency = String(d.get('peopleFrequency') ?? '');
     draft.workHours = String(d.get('workHours') ?? '');
     draft.workEndAge = String(d.get('workEndAge') ?? '');
     draft.assets = String(d.get('assets') ?? '');
@@ -613,7 +657,9 @@ export function mountPhone(
             {
               birthDate,
               language,
-              peopleHoursPerWeek: nullable(draft.peopleHours),
+              peopleHoursPerWeek: saved.current?.peopleHoursPerWeek ?? null,
+              peopleFrequency: (draft.peopleFrequency ||
+                null) as PeopleFrequency | null,
               workHoursPerWeek: nullable(draft.workHours),
               workEndAge: nullable(draft.workEndAge),
               finance,
@@ -746,10 +792,26 @@ function cardsMarkup(
   currency: string,
 ) {
   const ended = p?.remainingDays === 0;
-  return `<section class="mm-cards" aria-label="${c.title}">${card(c.people, p?.peopleHours == null ? '—' : fmt.format(p.peopleHours), language === 'ja' ? '時間' : 'hours', ended ? c.periodEnded : c.peopleHours)}${card(c.work, p?.workHours == null ? '—' : fmt.format(p.workHours), language === 'ja' ? '時間' : 'hours', ended ? c.periodEnded : c.workHours)}${card(c.money, p?.finance ? compactCurrency(p.finance.endBalance, language) : '—', `${currency} ${language === 'ja' ? '現在価値' : 'today'}`, p?.financeWithInheritance ? c.excludedInheritance : ended && p?.finance ? c.currentAssets : c.endBalance)}</section>`;
+  const peopleValue = p?.peopleWeeks == null ? '—' : fmt.format(p.peopleWeeks);
+  const peopleContext =
+    p?.peopleWeeks == null
+      ? c.peopleUnset
+      : ended
+        ? c.periodEnded
+        : c.peopleWeeks;
+  return `<section class="mm-cards" aria-label="${c.title}">${card(c.people, peopleValue, p?.peopleWeeks == null ? '' : language === 'ja' ? '週' : 'weeks', peopleContext)}${card(c.work, p?.workHours == null ? '—' : fmt.format(p.workHours), language === 'ja' ? '時間' : 'hours', ended ? c.periodEnded : c.workHours)}${card(c.money, p?.finance ? compactCurrency(p.finance.endBalance, language) : '—', `${currency} ${language === 'ja' ? '現在価値' : 'today'}`, p?.financeWithInheritance ? c.excludedInheritance : ended && p?.finance ? c.currentAssets : c.endBalance)}</section>`;
 }
 function card(title: string, value: string, unit: string, subtitle: string) {
   return `<article class="mm-card"><span>${escape(title)}</span><strong>${escape(value)}</strong><small class="mm-unit">${escape(unit)}</small><small class="mm-caption">${escape(subtitle)}</small></article>`;
+}
+function peopleFrequencyField(value: string, c: Copy) {
+  const options = ['', ...PEOPLE_FREQUENCIES]
+    .map(
+      (frequency) =>
+        `<option value="${frequency}" ${frequency === value ? 'selected' : ''}>${escape(c.frequencyNames[frequency as PeopleFrequency | ''])}</option>`,
+    )
+    .join('');
+  return `<label>${escape(c.peopleFrequencyLabel)}<select name="peopleFrequency">${options}</select></label>`;
 }
 function numberField(
   name: string,
@@ -951,28 +1013,19 @@ function nullable(value: string): number | null {
   return value.trim() === '' ? null : Number(value);
 }
 function validTimeDraft(draft: Draft): boolean {
-  const people = nullable(draft.peopleHours);
   const work = nullable(draft.workHours);
   const endAge = nullable(draft.workEndAge);
   const validHours = (value: number | null) =>
     value === null || (Number.isFinite(value) && value >= 0 && value <= 168);
   return (
-    validHours(people) &&
     validHours(work) &&
-    (people === null || work === null || people + work <= 168) &&
     (endAge === null ||
       (Number.isInteger(endAge) && endAge >= 0 && endAge <= MAX_PROJECTION_AGE))
   );
 }
 function invalidTimeField(draft: Draft): string {
-  const people = nullable(draft.peopleHours);
   const work = nullable(draft.workHours);
   const endAge = nullable(draft.workEndAge);
-  if (
-    people !== null &&
-    (!Number.isFinite(people) || people < 0 || people > 168)
-  )
-    return 'peopleHours';
   if (work !== null && (!Number.isFinite(work) || work < 0 || work > 168))
     return 'workHours';
   if (endAge !== null && (!Number.isInteger(endAge) || endAge < 0))
