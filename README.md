@@ -37,6 +37,14 @@ npm run build
 
 [公式クイックスタート](https://hub.evenrealities.com/docs/get-started/quickstart) · [QR実機検証](https://hub.evenrealities.com/docs/test/local-testing) · [審査・QA](https://hub.evenrealities.com/docs/ship/app-submission)
 
+## 開発者向けノート
+
+- `src/calendar.ts` は暦日を受け取って残り時間と経験回数を計算します。端末の現地日付は呼び出し側で取得します。月末、うるう年、終了日の扱いは設計書に記載しています。 [設計書](docs/design.md)
+- `src/settings.ts` は設定をバージョン付きJSONとしてEven Hub SDKのローカルストレージに保存します。`src/phone.ts` がスマートフォンの設定画面、`src/glasses.ts` がG2の描画とR1イベントを担当します。テストや不具合報告には架空の生年月日を使ってください。
+- `npm run check` でCIと同じLint、整形、型検査、単体テスト、ビルドを実行できます。MVP v0.1.0では単体テスト24件と、模擬ブリッジを使ったChromiumでの日英切り替え、設定復元、日付変更、画面操作の確認が通過しました。 [MVPのCI結果](https://github.com/kishiyamat/even-memento-mori/actions/runs/47491839561)
+- 公式シミュレーターはCloud環境でWebKitの実行ファイルがシステムの固定パスに必要なため、描画確認が未完了です。G2・R1実機、Private build、Betaの結果は、アプリ版・ファームウェア版・検証モードを添えて記録してください。iPhoneロック中の検証にはBetaビルドを使用します。 [実機検証Issue #6](https://github.com/kishiyamat/even-memento-mori/issues/6)
+- `npm run pack` で生成した `.ehpk` をPrivate buildとしてアップロードするには、Even Hubの開発者アカウントが必要です。CLI経由で作業する場合は `npx evenhub self-check` で認証状態を確認できます。v0.1.0が要求するEven Realitiesアプリの最低バージョンは `2.2.10` です。
+
 ## 開発フロー
 
 作業はGitHub Issueに記録し、Issueごとに `main` から目的を絞ったブランチを作成します。変更をPRにし、本文に `Closes #<issue>` を記載してください。CI成功とレビュー後にsquash mergeします。
