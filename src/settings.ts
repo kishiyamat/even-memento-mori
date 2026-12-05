@@ -2,6 +2,9 @@ import type { EvenAppBridge } from '@evenrealities/even_hub_sdk';
 import { isBirthDate, localDate } from './calendar';
 import { isCurrencyCode } from './currency';
 import { isFinanceSettings, type FinanceSettings } from './finance';
+import { isLovedOne, type LovedOne } from './loved-ones';
+export { LOVED_ONE_RELATIONS, normalizeInitials } from './loved-ones';
+export type { LovedOne, LovedOneRelation } from './loved-ones';
 
 export type Language = 'en' | 'ja';
 export const PEOPLE_FREQUENCIES = [
@@ -23,6 +26,7 @@ export type Settings = {
   finance: FinanceSettings | null;
   currency?: string;
   financeRequiresReturnReview?: true;
+  lovedOnes?: LovedOne[];
 };
 
 export function getPeopleFrequency(settings: Settings): PeopleFrequency | null {
@@ -55,6 +59,7 @@ export function validateSettings(
   const finance = candidate.finance ?? null;
   const financeRequiresReturnReview = candidate.financeRequiresReturnReview;
   const currency = candidate.currency;
+  const lovedOnes = candidate.lovedOnes;
   const validHours = (hours: unknown): hours is number | null =>
     hours === null ||
     (typeof hours === 'number' &&
@@ -80,6 +85,9 @@ export function validateSettings(
         workEndAge < 0 ||
         workEndAge > 120)) ||
     (finance !== null && !isFinanceSettings(finance)) ||
+    (lovedOnes !== undefined &&
+      (!Array.isArray(lovedOnes) ||
+        !lovedOnes.every((person) => isLovedOne(person, today)))) ||
     (currency !== undefined && !isCurrencyCode(currency)) ||
     (financeRequiresReturnReview !== undefined &&
       (financeRequiresReturnReview !== true || finance === null))
@@ -95,6 +103,22 @@ export function validateSettings(
     workHoursPerWeek,
     workEndAge,
     finance,
+    ...(lovedOnes === undefined
+      ? {}
+      : {
+          lovedOnes: (lovedOnes as LovedOne[]).map((person) => ({
+            initials: person.initials,
+            relationship: person.relationship,
+            age: person.age,
+            ageDate: person.ageDate,
+            ...(person.meanAge === undefined
+              ? {}
+              : { meanAge: person.meanAge }),
+            ...(person.standardDeviation === undefined
+              ? {}
+              : { standardDeviation: person.standardDeviation }),
+          })),
+        }),
     ...(currency === undefined ? {} : { currency }),
     ...(financeRequiresReturnReview === true
       ? { financeRequiresReturnReview: true as const }
@@ -164,11 +188,11 @@ export async function saveSettings(
   storage: Pick<EvenAppBridge, 'setLocalStorage'>,
   settings: Settings,
 ): Promise<void> {
-  if (!validateSettings(settings, localDate()))
-    throw new Error('Invalid settings');
+  const validated = validateSettings(settings, localDate());
+  if (!validated) throw new Error('Invalid settings');
   const saved = await storage.setLocalStorage(
     STORAGE_KEY,
-    JSON.stringify({ version: VERSION, settings }),
+    JSON.stringify({ version: VERSION, settings: validated }),
   );
   if (!saved) throw new Error('Settings could not be saved');
 }

@@ -96,6 +96,67 @@ describe('settings persistence', () => {
     );
   });
 
+  it('persists canonical loved ones and rejects invalid saved data', async () => {
+    const lovedOnes = [
+      {
+        initials: 'JD',
+        relationship: 'friend' as const,
+        age: 35,
+        ageDate: '2026-12-05',
+        meanAge: 90,
+        standardDeviation: 8,
+      },
+    ];
+    const value = { ...sample, lovedOnes };
+    expect(validateSettings(value, '2026-12-05')).toEqual(value);
+    const withPrivateExtra = {
+      ...sample,
+      lovedOnes: [{ ...lovedOnes[0], name: 'Private Name' }],
+    };
+    expect(validateSettings(withPrivateExtra, '2026-12-05')?.lovedOnes).toEqual(
+      lovedOnes,
+    );
+    expect(
+      validateSettings(
+        { ...value, lovedOnes: [{ ...lovedOnes[0], initials: 'Jane Doe' }] },
+        '2026-12-05',
+      ),
+    ).toBeNull();
+    expect(
+      validateSettings(
+        { ...value, lovedOnes: [{ ...lovedOnes[0], ageDate: '2026-12-06' }] },
+        '2026-12-05',
+      ),
+    ).toBeNull();
+    expect(
+      validateSettings(
+        { ...value, lovedOnes: [{ ...lovedOnes[0], meanAge: 34 }] },
+        '2026-12-05',
+      ),
+    ).toBeNull();
+    let stored = '';
+    const storage = {
+      setLocalStorage: vi.fn(async (_key: string, data: string) => {
+        stored = data;
+        return true;
+      }),
+      getLocalStorage: vi.fn(async () => stored),
+    };
+    await saveSettings(storage, value);
+    await expect(loadSettings(storage, '2026-12-05')).resolves.toEqual(value);
+    await saveSettings(storage, withPrivateExtra as unknown as Settings);
+    expect(JSON.parse(stored).settings.lovedOnes[0]).not.toHaveProperty('name');
+  });
+
+  it('loads v4 records without the optional loved ones field', async () => {
+    const storage = {
+      getLocalStorage: vi.fn(async () =>
+        JSON.stringify({ version: 4, settings: sample }),
+      ),
+    };
+    await expect(loadSettings(storage, '2026-12-05')).resolves.toEqual(sample);
+  });
+
   it('migrates v1 birth date and language without writing the migration', async () => {
     const storage = {
       getLocalStorage: vi.fn(async () =>

@@ -4,6 +4,8 @@ Memento Moriは、『DIE WITH ZERO』を着想源に、大切な人と過ごす�
 
 大切な人とは、今の頻度を続けた場合に一緒に過ごせる週の目安を表示します。毎週や月1回などを選べます。
 
+一人ずつ登録すると、イニシャル・関係・年齢を使って、その人と過ごせる週を個別に見積もれます。寿命の平均とばらつきは生命表から初期設定し、調整できます。 [計算と出典](docs/design.md#大切な人ごとの試算)
+
 期間の基準は日本の出生時平均寿命84.13歳です。2024年の男女計の値を全員に共通で使います。初期年齢の40歳は公開された主な顧客層の年齢範囲を参考にした仮の値で、変更できます。お金は、現在の資産総額、税引後の期待年率、年間インフレ率、年間の入出金の差し引き額から試算します。国・地域に応じた通貨を初期表示し、設定で変更できます。試算額は選んだ通貨の現在価値で表示します。 [日本版死亡データベース](https://www.ipss.go.jp/p-toukei/jmd/00/STATS/E0per.txt)
 
 Memento Mori helps you reflect on time with loved ones, work, and money. Choose how often you spend time with loved ones to estimate how many weeks you’ll spend together. The phone and glasses support English and Japanese. The planning horizon uses Japan’s 2024 life expectancy at birth for both sexes. To estimate future balances, enter your assets, expected annual after-tax return, annual inflation, and approximate annual net cash flow. The app starts with the currency for your device’s country or region and shows balances in today’s value in the currency you choose.

@@ -33,6 +33,17 @@ const copy = {
     currentAssets: (currency: string) => `Current assets • ${currency} today`,
     periodEnded: 'Projection period ended',
     configure: 'Set up in phone app',
+    weeksTogether: 'weeks together',
+    range: (low: string, high: string) => `${low}–${high}`,
+    relationships: {
+      parent: 'Parent',
+      child: 'Child',
+      partner: 'Partner',
+      friend: 'Friend',
+      family: 'Family',
+      colleague: 'Colleague',
+      other: 'Loved one',
+    },
   },
   ja: {
     setupTitle: 'MEMENTO MORI',
@@ -46,6 +57,17 @@ const copy = {
     currentAssets: (currency: string) => `現在の資産・${currency}`,
     periodEnded: '試算期間終了',
     configure: 'スマートフォンで設定',
+    weeksTogether: '一緒に過ごせる週',
+    range: (low: string, high: string) => `${low}〜${high}`,
+    relationships: {
+      parent: '親',
+      child: '子ども',
+      partner: 'パートナー',
+      friend: '友人',
+      family: '家族',
+      colleague: '同僚',
+      other: '大切な人',
+    },
   },
 } as const;
 
@@ -69,17 +91,38 @@ function makePages(
 
   const pages: Page[] = [];
   const peopleFrequency = getPeopleFrequency(settings);
-  pages.push({
-    title: text.people,
-    value:
-      projection.peopleWeeks === null
-        ? text.configure
-        : projection.remainingDays === 0 &&
-            peopleFrequency !== null &&
-            peopleFrequency !== 'none'
-          ? text.periodEnded
-          : `${formatNumber(projection.peopleWeeks, language)}\n${language === 'ja' ? '週' : 'weeks together'}`,
-  });
+  if (projection.lovedOnes.length === 0) {
+    pages.push({
+      title: text.people,
+      value:
+        projection.peopleWeeks === null
+          ? text.configure
+          : projection.remainingDays === 0 &&
+              peopleFrequency !== null &&
+              peopleFrequency !== 'none'
+            ? text.periodEnded
+            : `${formatNumber(projection.peopleWeeks, language)}\n${language === 'ja' ? '週' : 'weeks together'}`,
+    });
+  } else {
+    for (const person of projection.lovedOnes) {
+      const relationship = text.relationships[person.relationship];
+      let value: string = text.configure;
+      if (person.weeks !== null) {
+        value = `${formatNumber(person.weeks, language)}\n${text.weeksTogether}`;
+        if (
+          person.lowWeeks !== null &&
+          person.highWeeks !== null &&
+          person.lowWeeks !== person.highWeeks
+        ) {
+          value += `\n${text.range(
+            formatNumber(person.lowWeeks, language),
+            formatNumber(person.highWeeks, language),
+          )}`;
+        }
+      }
+      pages.push({ title: `${person.initials} · ${relationship}`, value });
+    }
+  }
   pages.push({
     title: text.work,
     value:

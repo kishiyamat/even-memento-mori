@@ -13,6 +13,73 @@ const settings: Settings = {
 };
 
 describe('life projection', () => {
+  it('projects loved ones independently with expected and central range weeks', () => {
+    const lovedOnes = [
+      {
+        initials: 'A',
+        relationship: 'parent' as const,
+        age: 70,
+        ageDate: '2024-02-28',
+        meanAge: 90,
+        standardDeviation: 0,
+      },
+      {
+        initials: 'B',
+        relationship: 'friend' as const,
+        age: 30,
+        ageDate: '2024-02-28',
+        meanAge: 90,
+        standardDeviation: 10,
+      },
+    ];
+    const result = calculateProjection(
+      { ...settings, birthDate: '2000-02-29', lovedOnes },
+      '2024-02-28',
+    );
+    expect(result.lovedOnes).toHaveLength(2);
+    expect(result.lovedOnes[0].weeks).toBe(result.lovedOnes[0].lowWeeks);
+    expect(result.lovedOnes[0].weeks).toBe(result.lovedOnes[0].highWeeks);
+    expect(result.lovedOnes[1].weeks).toBeGreaterThan(
+      result.lovedOnes[0].weeks!,
+    );
+    expect(result.lovedOnes[1].lowWeeks).toBeLessThan(
+      result.lovedOnes[1].highWeeks!,
+    );
+    expect(result.lovedOnes[1].highWeeks).toBeLessThanOrEqual(
+      result.peopleWeeks!,
+    );
+  });
+
+  it('caps loved one estimates at the user horizon and respects unset cadence', () => {
+    const person = {
+      initials: 'P',
+      relationship: 'parent' as const,
+      age: 80,
+      ageDate: '2024-02-28',
+      meanAge: 140,
+      standardDeviation: 0,
+    };
+    const weekly = calculateProjection(
+      { ...settings, lovedOnes: [person] },
+      '2024-02-28',
+    );
+    expect(weekly.lovedOnes[0].weeks).toBeLessThanOrEqual(weekly.peopleWeeks!);
+    const unset = calculateProjection(
+      { ...settings, peopleFrequency: null, lovedOnes: [person] },
+      '2024-02-28',
+    );
+    expect(unset.lovedOnes[0]).toMatchObject({
+      weeks: null,
+      lowWeeks: null,
+      highWeeks: null,
+    });
+    const zero = calculateProjection(
+      { ...settings, lovedOnes: [{ ...person, age: 120, meanAge: 120 }] },
+      '2024-02-28',
+    );
+    expect(zero.lovedOnes[0].weeks).toBe(0);
+  });
+
   it('uses shared life expectancy and handles leap-day anniversaries', () => {
     const result = calculateProjection(settings, '2024-02-28');
     expect(result.currentAge).toBeCloseTo(24);

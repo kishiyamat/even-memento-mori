@@ -22,7 +22,14 @@ import {
   type Language,
   type PeopleFrequency,
   type Settings,
+  type LovedOne,
 } from './settings';
+import { getLifeTableDefaults } from './life-table';
+import {
+  getLovedOneAssumptions,
+  LOVED_ONE_RELATIONS,
+  normalizeInitials,
+} from './loved-ones';
 import { ageFromBirthDate, birthDateForAge, isBirthDate } from './calendar';
 import { DEFAULT_STARTING_AGE } from './settings';
 import {
@@ -107,6 +114,20 @@ type Copy = {
   selfFundedHint: string;
   recipientHint: string;
   invalidSpending: string;
+  initials: string;
+  relationship: string;
+  personAge: string;
+  addLovedOne: string;
+  relationNames: Record<string, string>;
+  personAdvanced: string;
+  meanAge: string;
+  deviation: string;
+  lifespanMean: string;
+  personValidation: string;
+  expectedWeeks: string;
+  range: string;
+  sharedFrequency: string;
+  livesSource: string;
 };
 const copy: Record<Language, Copy> = {
   ja: {
@@ -199,6 +220,29 @@ const copy: Record<Language, Copy> = {
     recipientHint: '友人・大切な人には、上司や部下なども含まれます。',
     invalidSpending:
       '各支出予定に支出先、年齢（0〜120）、正の金額を入力してください。',
+    initials: 'イニシャル',
+    relationship: '関係',
+    personAge: '現在の年齢',
+    addLovedOne: '大切な人を追加',
+    relationNames: {
+      parent: '親',
+      child: '子',
+      partner: 'パートナー',
+      friend: '友人',
+      family: '家族',
+      colleague: '同僚',
+      other: 'その他',
+    },
+    personAdvanced: '寿命の前提を調整',
+    meanAge: '平均寿命（歳）',
+    deviation: '標準偏差（年）',
+    lifespanMean: '想定寿命の平均（歳）',
+    personValidation:
+      '各行にイニシャル・関係・年齢を入力してください。イニシャルは英字3文字までです。',
+    expectedWeeks: '一緒に過ごせる見込み',
+    range: '約68%の範囲',
+    sharedFrequency: '頻度は全員に共通です。',
+    livesSource: '日本の生命表データを基準にした概算です。',
   },
   en: {
     title: 'Looking ahead',
@@ -292,6 +336,29 @@ const copy: Record<Language, Copy> = {
       'Friends & people who matter includes a boss, supervisor, or direct report.',
     invalidSpending:
       'For every spending row, choose a recipient and enter an age (0–120) and a positive amount.',
+    initials: 'Initials',
+    relationship: 'Relationship',
+    personAge: 'Current age',
+    addLovedOne: 'Add a loved one',
+    relationNames: {
+      parent: 'Parent',
+      child: 'Child',
+      partner: 'Partner',
+      friend: 'Friend',
+      family: 'Family',
+      colleague: 'Colleague',
+      other: 'Other',
+    },
+    personAdvanced: 'Adjust lifespan assumptions',
+    meanAge: 'Mean lifespan (years)',
+    deviation: 'Standard deviation (years)',
+    lifespanMean: 'Mean assumed lifespan (years)',
+    personValidation:
+      'Complete initials, relationship, and age for each row. Use up to 3 letters.',
+    expectedWeeks: 'Estimated weeks together',
+    range: 'Approx. 68% range',
+    sharedFrequency: 'Frequency is shared across everyone.',
+    livesSource: 'Estimates use Japanese life table data as a reference.',
   },
 };
 type DraftBand = {
@@ -317,6 +384,16 @@ type Draft = {
   }[];
   inheritanceAge: string;
   inheritanceAmount: string;
+  lovedOnes: {
+    initials: string;
+    relationship: string;
+    age: string;
+    meanAge: string;
+    standardDeviation: string;
+    sourceAge: number | null;
+    sourceAgeDate: string | null;
+    displayedAge: string;
+  }[];
 };
 
 export function mountPhone(
@@ -391,6 +468,9 @@ export function mountPhone(
     inheritanceAmount: options.settings?.finance?.inheritance
       ? String(options.settings.finance.inheritance.amount)
       : '',
+    lovedOnes: (options.settings?.lovedOnes ?? []).map((person) =>
+      lovedOneDraft(person, options.today()),
+    ),
   };
   let busy = false,
     message = '';
@@ -417,13 +497,14 @@ export function mountPhone(
       saved.current?.currency && isCurrencyCode(saved.current.currency)
         ? saved.current.currency
         : 'JPY';
-    const cards = cardsMarkup(p, fmt, c, language, currency);
+    const peopleCount = saved.current?.lovedOnes?.length ?? 0;
+    const cards = cardsMarkup(p, fmt, c, language, currency, peopleCount);
     const existingAge = saved.current
       ? ageFromBirthDate(saved.current.birthDate, options.today())
       : null;
     const profileSummary = `${existingAge === null ? draft.age : existingAge}${c.ageSummary}`;
     const referenceAge = nullable(draft.age) ?? DEFAULT_STARTING_AGE;
-    root.innerHTML = `<main class="mm-phone"><header><h1>${c.title}</h1><label class="mm-language"><span class="sr-only">${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label></header>${cards}${p?.finance ? financeResult(p.finance, p.financeWithInheritance, language, c, currency) : ''}<form novalidate><details data-key="profile" ${open.has('profile') ? 'open' : ''}><summary>${c.profile}<small>${escape(profileSummary)}</small></summary>${ageField('age', c.startingAge, draft.age, false, language)}<p class="mm-note">${escape(c.provisionalAge)}</p></details><details data-key="time" ${open.has('time') ? 'open' : ''}><summary>${c.time}</summary><fieldset><legend>${c.people}</legend>${peopleFrequencyField(draft.peopleFrequency, c)}<p class="mm-note">${escape(c.peopleFrequencyHint)}</p>${saved.current && !('peopleFrequency' in saved.current) && saved.current.peopleHoursPerWeek != null && saved.current.peopleHoursPerWeek > 0 ? `<p class="mm-note">${escape(c.legacyFrequencyHint)}</p>` : ''}</fieldset><fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${ageField('workEndAge', c.endAge, draft.workEndAge, true, language)}</fieldset></details><section class="mm-money"><h2>${c.money}</h2><p class="mm-note">${saved.current?.financeRequiresReturnReview ? escape(c.returnReview) : language === 'ja' ? '基準年齢時点の資産を現在価値で試算します。' : 'Shows an estimate in today’s money at the benchmark age.'}</p><label>${escape(c.currency)}<select name="currency">${currencyChoices()
+    root.innerHTML = `<main class="mm-phone"><header><h1>${c.title}</h1><label class="mm-language"><span class="sr-only">${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label></header>${cards}${lovedProjectionMarkup(p, c, language, fmt, peopleCount)}${p?.finance ? financeResult(p.finance, p.financeWithInheritance, language, c, currency) : ''}<form novalidate><details data-key="profile" ${open.has('profile') ? 'open' : ''}><summary>${c.profile}<small>${escape(profileSummary)}</small></summary>${ageField('age', c.startingAge, draft.age, false, language)}<p class="mm-note">${escape(c.provisionalAge)}</p></details><details data-key="time" ${open.has('time') ? 'open' : ''}><summary>${c.time}</summary><fieldset><legend>${c.people}</legend>${peopleFrequencyField(draft.peopleFrequency, c)}<p class="mm-note">${escape(c.peopleFrequencyHint)}</p><p class="mm-note">${escape(c.sharedFrequency)}</p><div class="mm-loved-ones">${draft.lovedOnes.map((person, i) => lovedOneFields(person, i, c, language, open)).join('')}</div><button type="button" class="mm-loved-one-add">＋ ${escape(c.addLovedOne)}</button>${saved.current && !('peopleFrequency' in saved.current) && saved.current.peopleHoursPerWeek != null && saved.current.peopleHoursPerWeek > 0 ? `<p class="mm-note">${escape(c.legacyFrequencyHint)}</p>` : ''}</fieldset><fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${ageField('workEndAge', c.endAge, draft.workEndAge, true, language)}</fieldset></details><section class="mm-money"><h2>${c.money}</h2><p class="mm-note">${saved.current?.financeRequiresReturnReview ? escape(c.returnReview) : language === 'ja' ? '基準年齢時点の資産を現在価値で試算します。' : 'Shows an estimate in today’s money at the benchmark age.'}</p><label>${escape(c.currency)}<select name="currency">${currencyChoices()
       .map(
         (code) =>
           `<option value="${escape(code)}" ${draft.currency === code ? 'selected' : ''}>${escape(code)}</option>`,
@@ -513,6 +594,35 @@ export function mountPhone(
         language = (e.currentTarget as HTMLSelectElement).value as Language;
         render();
       });
+    root.querySelector('.mm-loved-one-add')?.addEventListener('click', () => {
+      collect(form);
+      draft.lovedOnes.push({
+        initials: '',
+        relationship: '',
+        age: '',
+        meanAge: '',
+        standardDeviation: '',
+        sourceAge: null,
+        sourceAgeDate: null,
+        displayedAge: '',
+      });
+      open.add('time');
+      render();
+      root
+        .querySelector<HTMLInputElement>(
+          `[name="personInitials-${draft.lovedOnes.length - 1}"]`,
+        )
+        ?.focus();
+    });
+    form.addEventListener('click', (event) => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>(
+        '[data-remove-loved]',
+      );
+      if (!button) return;
+      collect(form);
+      draft.lovedOnes.splice(Number(button.dataset.removeLoved), 1);
+      render();
+    });
     root.querySelector('.mm-spending-add')?.addEventListener('click', () => {
       collect(form);
       draft.spending.push({ recipient: '', age: '', amount: '' });
@@ -585,6 +695,14 @@ export function mountPhone(
     }));
     draft.inheritanceAge = String(d.get('inheritanceAge') ?? '');
     draft.inheritanceAmount = String(d.get('inheritanceAmount') ?? '');
+    draft.lovedOnes = draft.lovedOnes.map((person, i) => ({
+      ...person,
+      initials: String(d.get(`personInitials-${i}`) ?? ''),
+      relationship: String(d.get(`personRelation-${i}`) ?? ''),
+      age: String(d.get(`personAge-${i}`) ?? ''),
+      meanAge: String(d.get(`personMean-${i}`) ?? ''),
+      standardDeviation: String(d.get(`personDeviation-${i}`) ?? ''),
+    }));
     draft.bands = draft.bands.map((_, i) => ({
       fromAge: String(d.get(`fromAge-${i}`) ?? ''),
       annualInflow: String(d.get(`net-${i}`) ?? ''),
@@ -607,6 +725,28 @@ export function mountPhone(
     });
     const net = Number(netValue);
     const spending = draft.spending.map((row) => parseSpending(row));
+    const invalidLovedOne = draft.lovedOnes.findIndex(lovedOneInvalidField);
+    const invalidPersonField = lovedOneInvalidField(
+      draft.lovedOnes[invalidLovedOne],
+    );
+    const lovedOnes: LovedOne[] = draft.lovedOnes
+      .filter((p) => p.initials.trim() || p.relationship || p.age.trim())
+      .map((p) => {
+        const normalized = normalizeInitials(p.initials) ?? '';
+        const editedAge = p.age !== p.displayedAge;
+        const age = editedAge ? Number(p.age) : (p.sourceAge ?? Number(p.age));
+        return {
+          initials: normalized,
+          relationship: p.relationship as LovedOne['relationship'],
+          age,
+          ageDate:
+            !editedAge && p.sourceAgeDate ? p.sourceAgeDate : options.today(),
+          ...(p.meanAge.trim() ? { meanAge: Number(p.meanAge) } : {}),
+          ...(p.standardDeviation.trim()
+            ? { standardDeviation: Number(p.standardDeviation) }
+            : {}),
+        };
+      });
     const inheritance = parseOptionalEvent(
       draft.inheritanceAge,
       draft.inheritanceAmount,
@@ -663,63 +803,76 @@ export function mountPhone(
               workHoursPerWeek: nullable(draft.workHours),
               workEndAge: nullable(draft.workEndAge),
               finance,
+              lovedOnes,
               currency: draft.currency,
             },
             options.today(),
           )
         : null;
-    if (!next) {
+    if (!next || invalidPersonField) {
       const invalidSpendingRow = spending.findIndex((row) => row === null);
       const invalidParent = invalidSpendingRow >= 0;
       const invalidInheritance = inheritance === null;
-      message = invalidParent
-        ? t().invalidSpending
-        : invalidInheritance
-          ? t().invalidInheritanceEvent
-          : t().invalid;
-      const section =
-        !birthDate || !isBirthDate(birthDate, options.today())
+      message = invalidPersonField
+        ? t().personValidation
+        : invalidParent
+          ? t().invalidSpending
+          : invalidInheritance
+            ? t().invalidInheritanceEvent
+            : t().invalid;
+      const section = invalidPersonField
+        ? 'time'
+        : !birthDate || !isBirthDate(birthDate, options.today())
           ? 'profile'
           : !validTimeDraft(draft)
             ? 'time'
             : 'finance';
       open.add(section);
+      if (
+        invalidPersonField === 'personMean' ||
+        invalidPersonField === 'personDeviation'
+      )
+        open.add(`person-advanced-${invalidLovedOne}`);
       if (invalidParent || invalidInheritance) open.add('parent-events');
       render();
-      const target = invalidParent
-        ? spendingInvalidField(
-            draft.spending[invalidSpendingRow],
-            invalidSpendingRow,
+      const target = invalidPersonField
+        ? root.querySelector<HTMLElement>(
+            `[${invalidPersonField === 'personAge' ? 'data-age-field' : 'name'}="${invalidPersonField}-${invalidLovedOne}"]`,
           )
-        : invalidInheritance
-          ? eventInvalidField('inheritance', draft.inheritanceAge)
-          : section === 'finance' && draft.assets.trim() === ''
-            ? root.querySelector<HTMLInputElement>('[name="assets"]')
-            : section === 'finance' && draft.returnPct.trim() === ''
-              ? root.querySelector<HTMLButtonElement>('[data-return]')
-              : section === 'profile'
-                ? root.querySelector<HTMLButtonElement>(
-                    '[data-age-field="age"]',
-                  )
-                : section === 'time'
-                  ? invalidTimeField(draft) === 'workEndAge'
-                    ? root.querySelector<HTMLButtonElement>(
-                        '[data-age-field="workEndAge"]',
-                      )
-                    : root.querySelector<HTMLInputElement>(
-                        `[name="${invalidTimeField(draft)}"]`,
-                      )
-                  : draft.bands.some(
-                        (band) =>
-                          band.fromAge.trim() === '' ||
-                          !Number.isInteger(Number(band.fromAge)) ||
-                          Number(band.fromAge) < 0 ||
-                          Number(band.fromAge) > MAX_PROJECTION_AGE,
-                      )
-                    ? root.querySelector<HTMLButtonElement>(
-                        `[data-age-field="fromAge-${draft.bands.findIndex((band) => band.fromAge.trim() === '' || !Number.isInteger(Number(band.fromAge)) || Number(band.fromAge) < 0 || Number(band.fromAge) > MAX_PROJECTION_AGE)}"]`,
-                      )
-                    : root.querySelector<HTMLInputElement>('[name="assets"]');
+        : invalidParent
+          ? spendingInvalidField(
+              draft.spending[invalidSpendingRow],
+              invalidSpendingRow,
+            )
+          : invalidInheritance
+            ? eventInvalidField('inheritance', draft.inheritanceAge)
+            : section === 'finance' && draft.assets.trim() === ''
+              ? root.querySelector<HTMLInputElement>('[name="assets"]')
+              : section === 'finance' && draft.returnPct.trim() === ''
+                ? root.querySelector<HTMLButtonElement>('[data-return]')
+                : section === 'profile'
+                  ? root.querySelector<HTMLButtonElement>(
+                      '[data-age-field="age"]',
+                    )
+                  : section === 'time'
+                    ? invalidTimeField(draft) === 'workEndAge'
+                      ? root.querySelector<HTMLButtonElement>(
+                          '[data-age-field="workEndAge"]',
+                        )
+                      : root.querySelector<HTMLInputElement>(
+                          `[name="${invalidTimeField(draft)}"]`,
+                        )
+                    : draft.bands.some(
+                          (band) =>
+                            band.fromAge.trim() === '' ||
+                            !Number.isInteger(Number(band.fromAge)) ||
+                            Number(band.fromAge) < 0 ||
+                            Number(band.fromAge) > MAX_PROJECTION_AGE,
+                        )
+                      ? root.querySelector<HTMLButtonElement>(
+                          `[data-age-field="fromAge-${draft.bands.findIndex((band) => band.fromAge.trim() === '' || !Number.isInteger(Number(band.fromAge)) || Number(band.fromAge) < 0 || Number(band.fromAge) > MAX_PROJECTION_AGE)}"]`,
+                        )
+                      : root.querySelector<HTMLInputElement>('[name="assets"]');
       target?.focus();
       return;
     }
@@ -728,6 +881,9 @@ export function mountPhone(
     try {
       await options.save(next);
       saved.current = next;
+      draft.lovedOnes = (next.lovedOnes ?? []).map((person) =>
+        lovedOneDraft(person, options.today()),
+      );
       message = t().saved;
     } catch {
       message = t().failed;
@@ -754,7 +910,14 @@ export function mountPhone(
         ? saved.current.currency
         : 'JPY';
     if (section)
-      section.outerHTML = cardsMarkup(p, number, t(), language, currency);
+      section.outerHTML = cardsMarkup(
+        p,
+        number,
+        t(),
+        language,
+        currency,
+        saved.current?.lovedOnes?.length ?? 0,
+      );
     const result = root.querySelector('.mm-finance-result');
     const trajectoryWasOpen =
       result?.querySelector<HTMLDetailsElement>('[data-key="trajectory"]')
@@ -790,6 +953,7 @@ function cardsMarkup(
   c: Copy,
   language: Language,
   currency: string,
+  lovedOneCount = 0,
 ) {
   const ended = p?.remainingDays === 0;
   const peopleValue = p?.peopleWeeks == null ? '—' : fmt.format(p.peopleWeeks);
@@ -799,7 +963,94 @@ function cardsMarkup(
       : ended
         ? c.periodEnded
         : c.peopleWeeks;
-  return `<section class="mm-cards" aria-label="${c.title}">${card(c.people, peopleValue, p?.peopleWeeks == null ? '' : language === 'ja' ? '週' : 'weeks', peopleContext)}${card(c.work, p?.workHours == null ? '—' : fmt.format(p.workHours), language === 'ja' ? '時間' : 'hours', ended ? c.periodEnded : c.workHours)}${card(c.money, p?.finance ? compactCurrency(p.finance.endBalance, language) : '—', `${currency} ${language === 'ja' ? '現在価値' : 'today'}`, p?.financeWithInheritance ? c.excludedInheritance : ended && p?.finance ? c.currentAssets : c.endBalance)}</section>`;
+  return `<section class="mm-cards" aria-label="${c.title}">${card(c.people, lovedOneCount ? fmt.format(lovedOneCount) : peopleValue, lovedOneCount ? (language === 'ja' ? '人' : 'people') : p?.peopleWeeks == null ? '' : language === 'ja' ? '週' : 'weeks', lovedOneCount ? c.expectedWeeks : peopleContext)}${card(c.work, p?.workHours == null ? '—' : fmt.format(p.workHours), language === 'ja' ? '時間' : 'hours', ended ? c.periodEnded : c.workHours)}${card(c.money, p?.finance ? compactCurrency(p.finance.endBalance, language) : '—', `${currency} ${language === 'ja' ? '現在価値' : 'today'}`, p?.financeWithInheritance ? c.excludedInheritance : ended && p?.finance ? c.currentAssets : c.endBalance)}</section>`;
+}
+function lovedOneDraft(
+  person: LovedOne,
+  today: string,
+): Draft['lovedOnes'][number] {
+  const age = String(getLovedOneAssumptions(person, today).age);
+  return {
+    initials: person.initials,
+    relationship: person.relationship,
+    age,
+    displayedAge: age,
+    sourceAge: person.age,
+    sourceAgeDate: person.ageDate,
+    meanAge: person.meanAge?.toString() ?? '',
+    standardDeviation: person.standardDeviation?.toString() ?? '',
+  };
+}
+function lovedOneInvalidField(
+  person?: Draft['lovedOnes'][number],
+): string | null {
+  if (!person) return null;
+  if (!normalizeInitials(person.initials)) return 'personInitials';
+  if (!LOVED_ONE_RELATIONS.some((relation) => relation === person.relationship))
+    return 'personRelation';
+  const age =
+    person.age === person.displayedAge && person.sourceAge !== null
+      ? person.sourceAge
+      : Number(person.age);
+  if (
+    !person.age.trim() ||
+    !Number.isInteger(age) ||
+    age < 0 ||
+    age > MAX_PROJECTION_AGE
+  )
+    return 'personAge';
+  const mean = nullable(person.meanAge);
+  if (mean !== null && (!Number.isFinite(mean) || mean < age || mean > 150))
+    return 'personMean';
+  const deviation = nullable(person.standardDeviation);
+  if (
+    deviation !== null &&
+    (!Number.isFinite(deviation) || deviation < 0 || deviation > 50)
+  )
+    return 'personDeviation';
+  return null;
+}
+function lovedOneFields(
+  person: Draft['lovedOnes'][number],
+  i: number,
+  c: Copy,
+  language: Language,
+  open: Set<string>,
+) {
+  const relation = LOVED_ONE_RELATIONS.map(
+    (r) =>
+      `<option value="${r}" ${person.relationship === r ? 'selected' : ''}>${escape(c.relationNames[r])}</option>`,
+  ).join('');
+  const age = nullable(person.age);
+  const defaults =
+    age === null
+      ? null
+      : getLifeTableDefaults(Math.min(age, MAX_PROJECTION_AGE));
+  const defaultMean = defaults
+    ? (
+        defaults.meanAge + Math.max(0, Number(age) - MAX_PROJECTION_AGE)
+      ).toFixed(2)
+    : '';
+  return `<article class="mm-loved-row"><div class="mm-loved-row__head"><strong>${escape(person.initials || c.people)}</strong><button type="button" class="mm-remove-loved" data-remove-loved="${i}">${escape(c.remove)}</button></div><label>${escape(c.initials)}<input name="personInitials-${i}" type="text" maxlength="12" autocomplete="off" value="${escape(person.initials)}" placeholder="K.T." aria-describedby="loved-hint-${i}"></label><small class="mm-note" id="loved-hint-${i}">${language === 'ja' ? '英字1〜3文字のイニシャルを使います。' : 'Use 1–3 letters for initials.'}</small><label>${escape(c.relationship)}<select name="personRelation-${i}"><option value="">${escape(c.peopleUnset)}</option>${relation}</select></label>${ageField(`personAge-${i}`, c.personAge, person.age, false, language)}<details class="mm-person-advanced" data-key="person-advanced-${i}" ${open.has(`person-advanced-${i}`) ? 'open' : ''}><summary>${escape(c.personAdvanced)}</summary>${`<label>${escape(c.lifespanMean)}<input name="personMean-${i}" type="number" inputmode="decimal" min="${person.age || 0}" max="150" step="any" value="${escape(person.meanAge)}" placeholder="${defaultMean}"></label>`}${`<label>${escape(c.deviation)}<input name="personDeviation-${i}" type="number" inputmode="decimal" min="0" max="50" step="any" value="${escape(person.standardDeviation)}" placeholder="${defaults?.standardDeviation ?? ''}"></label>`}<p class="mm-note">${language === 'ja' ? '空欄には年齢別の初期値が適用されます。' : 'Blank fields use defaults for the current age.'}</p></details></article>`;
+}
+function lovedProjectionMarkup(
+  p: ReturnType<typeof calculateProjection> | null,
+  c: Copy,
+  language: Language,
+  fmt: Intl.NumberFormat,
+  count: number,
+) {
+  if (!count) return '';
+  const projections = p?.lovedOnes ?? [];
+  return `<section class="mm-loved-results" aria-label="${escape(c.people)}">${projections
+    .map((person) => {
+      const hasRange =
+        person.lowWeeks !== null &&
+        person.highWeeks !== null &&
+        person.lowWeeks !== person.highWeeks;
+      return `<article><strong>${escape(person.initials)}</strong><span>${escape(c.relationNames[person.relationship] ?? person.relationship)}</span><b>${person.weeks == null ? '—' : fmt.format(person.weeks)} ${language === 'ja' ? '週' : 'weeks'}</b>${hasRange ? `<small>${escape(c.range)} ${fmt.format(person.lowWeeks!)}–${fmt.format(person.highWeeks!)} ${language === 'ja' ? '週' : 'weeks'}</small>` : ''}</article>`;
+    })
+    .join('')}</section>`;
 }
 function card(title: string, value: string, unit: string, subtitle: string) {
   return `<article class="mm-card"><span>${escape(title)}</span><strong>${escape(value)}</strong><small class="mm-unit">${escape(unit)}</small><small class="mm-caption">${escape(subtitle)}</small></article>`;

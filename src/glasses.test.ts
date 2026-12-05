@@ -91,6 +91,73 @@ describe('createGlasses', () => {
     expect(latestText(bridge)).toContain('JPY today');
   });
 
+  it('shows one short localized page per registered loved one with R1 navigation', async () => {
+    const people = [
+      {
+        initials: 'AM',
+        relationship: 'parent',
+        age: 62,
+        ageDate: '2026-01-01',
+      },
+      {
+        initials: 'KT',
+        relationship: 'friend',
+        age: 34,
+        ageDate: '2026-01-01',
+      },
+      {
+        initials: 'RJ',
+        relationship: 'partner',
+        age: 36,
+        ageDate: '2026-01-01',
+      },
+    ] as const;
+
+    for (const language of ['en', 'ja'] as const) {
+      const { bridge, emit } = bridgeFixture();
+      const refresh = await createGlasses(bridge, {
+        getSettings: () => profile({ language, lovedOnes: [...people] }),
+        getLanguage: () => language,
+        today: () => '2026-12-05',
+      });
+
+      const first = startupText(bridge);
+      expect(first).toContain('AM');
+      expect(first).not.toContain('parent');
+      expect(first).not.toContain('1990');
+      expect(first).not.toContain('62');
+      expect(first).toContain(language === 'en' ? 'Parent' : '親');
+      expect(first).toContain(
+        language === 'en' ? 'weeks together' : '一緒に過ごせる週',
+      );
+      expect(first).not.toContain('Alex');
+
+      for (const [initials, relationship] of [
+        ['KT', language === 'en' ? 'Friend' : '友人'],
+        ['RJ', language === 'en' ? 'Partner' : 'パートナー'],
+        [
+          language === 'en' ? 'WORK' : '仕事',
+          language === 'en' ? 'hours' : '時間',
+        ],
+        [
+          language === 'en' ? 'MONEY' : 'お金',
+          language === 'en' ? 'Projected balance' : '試算残高',
+        ],
+        ['AM', language === 'en' ? 'Parent' : '親'],
+      ]) {
+        emit({
+          sysEvent: new Sys_ItemEvent({
+            eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
+          }),
+        });
+        await refresh.refresh();
+        expect(latestText(bridge)).toContain(initials);
+        expect(latestText(bridge)).toContain(relationship);
+        expect(latestText(bridge)).not.toContain('Alex');
+      }
+    }
+  });
+
   it('shows the selected currency consistently on the finance page', async () => {
     const { bridge, emit } = bridgeFixture();
     const refresh = await createGlasses(bridge, {
