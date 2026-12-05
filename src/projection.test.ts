@@ -47,6 +47,26 @@ describe('life projection', () => {
     );
   });
 
+  it('keeps finance unchanged past the horizon within the same integer age', () => {
+    const result = calculateProjection(
+      {
+        ...settings,
+        birthDate: '1986-12-05',
+        finance: {
+          assets: 100,
+          annualReturnPct: 0,
+          inflationPct: 0,
+          bands: [{ fromAge: 0, annualInflow: 0, annualOutflow: 0 }],
+          parentSpending: { age: 84, amount: 50 },
+          inheritance: { age: 84, amount: 500 },
+        },
+      },
+      '2071-01-22',
+    );
+    expect(result.finance?.endBalance).toBe(100);
+    expect(result.financeWithInheritance).toBeNull();
+  });
+
   it('keeps finance and calendar time aligned with one day left', () => {
     const result = calculateProjection(
       {

@@ -6,6 +6,10 @@ Memento Moriは、『DIE WITH ZERO』を着想源に、大切な人と過ごす�
 
 Memento Mori helps you reflect on time with loved ones, work, and money. The phone and glasses support English and Japanese. The planning horizon uses Japan’s 2024 life expectancy at birth for both sexes. To estimate future balances, enter your assets, expected annual after-tax return, annual inflation, and approximate annual net cash flow. The app starts with the currency for your device’s country or region and shows balances in today’s value in the currency you choose.
 
+親のために自分が負担する支出と相続の手取り見込みを、必要に応じて各1件追加できます。スマートフォンでは、同じ支出を計上した上で、相続を含む場合と含まない場合の資産推移を比較できます。
+
+You can add one planned expense for a parent and one estimated net inheritance. The phone compares both balance paths, with the planned expense included in each.
+
 ## セットアップと確認
 
 Node.js 24を推奨します。Node.js 22.13以降の22系も使えます。どちらも同梱のnpmで `npm ci` を実行でき、CIではNode.js 22と24で検証します。

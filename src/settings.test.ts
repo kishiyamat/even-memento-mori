@@ -37,6 +37,33 @@ describe('settings persistence', () => {
     await expect(loadSettings(storage, '2026-12-05')).resolves.toEqual(sample);
   });
 
+  it('saves and restores additive finance events in version 4', async () => {
+    const withEvents: Settings = {
+      ...sample,
+      finance: {
+        ...sample.finance!,
+        parentSpending: { age: 70, amount: 1_000_000 },
+        inheritance: { age: 75, amount: 2_000_000 },
+      },
+    };
+    let stored = '';
+    const storage = {
+      setLocalStorage: vi.fn(async (_key: string, value: string) => {
+        stored = value;
+        return true;
+      }),
+      getLocalStorage: vi.fn(async () => stored),
+    };
+    await saveSettings(storage, withEvents);
+    expect(JSON.parse(stored)).toMatchObject({
+      version: 4,
+      settings: withEvents,
+    });
+    await expect(loadSettings(storage, '2026-12-05')).resolves.toEqual(
+      withEvents,
+    );
+  });
+
   it('migrates v1 birth date and language without writing the migration', async () => {
     const storage = {
       getLocalStorage: vi.fn(async () =>

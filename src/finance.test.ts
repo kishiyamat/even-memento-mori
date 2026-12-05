@@ -37,6 +37,10 @@ describe('isFinanceSettings', () => {
     { annualReturnPct: -99.01 },
     { annualReturnPct: 100.01 },
     { inflationPct: -99.01 },
+    { parentSpending: { age: 121, amount: 1 } },
+    { inheritance: { age: 20.5, amount: 1 } },
+    { inheritance: { age: 20, amount: 0 } },
+    { parentSpending: { age: 20, amount: MAX_FINANCE_YEN + 1 } },
     {
       bands: [
         { fromAge: 30, annualInflow: 0, annualOutflow: 0 },
@@ -151,6 +155,69 @@ describe('projectFinance', () => {
     expect(projectFinance(settings(), 130, 84.13)).toEqual({
       points: [{ age: 130, balance: 100_000 }],
       endBalance: 100_000,
+      firstShortfallAge: null,
+    });
+  });
+
+  it('applies parent spending and inheritance today in order with one point', () => {
+    const result = projectFinance(
+      settings({
+        assets: 50,
+        parentSpending: { age: 40, amount: 80 },
+        inheritance: { age: 40, amount: 100 },
+      }),
+      40,
+      41,
+      { includeInheritance: true },
+    );
+    expect(result.points).toEqual([
+      { age: 40, balance: 70 },
+      { age: 41, balance: 70 },
+    ]);
+    expect(result.firstShortfallAge).toBe(40);
+  });
+
+  it('ignores past events, maps the current integer boundary to today, and includes the horizon', () => {
+    const result = projectFinance(
+      settings({
+        assets: 100,
+        parentSpending: { age: 39, amount: 50 },
+        inheritance: { age: 42, amount: 25 },
+      }),
+      40,
+      42,
+      { includeInheritance: true },
+    );
+    expect(result.points).toEqual([
+      { age: 40, balance: 100 },
+      { age: 41, balance: 100 },
+      { age: 42, balance: 125 },
+    ]);
+  });
+
+  it('uses the floor age as today for a fractional current age', () => {
+    const result = projectFinance(
+      settings({ assets: 100, parentSpending: { age: 40, amount: 20 } }),
+      40.5,
+      41,
+    );
+    expect(result.points).toEqual([
+      { age: 40.5, balance: 80 },
+      { age: 41, balance: 80 },
+    ]);
+  });
+
+  it('does not apply events when already past the horizon within its integer age', () => {
+    const input = settings({
+      assets: 100,
+      parentSpending: { age: 84, amount: 50 },
+      inheritance: { age: 84, amount: 500 },
+    });
+    expect(
+      projectFinance(input, 84.2, 84.13, { includeInheritance: true }),
+    ).toEqual({
+      points: [{ age: 84.2, balance: 100 }],
+      endBalance: 100,
       firstShortfallAge: null,
     });
   });

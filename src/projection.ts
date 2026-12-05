@@ -1,6 +1,9 @@
 import { clampDay, parseDate, toOrdinal, type DateParts } from './calendar';
-import type { FinanceProjection } from './finance';
-import { projectFinance } from './finance';
+import {
+  isFinanceEventInProjection,
+  projectFinance,
+  type FinanceProjection,
+} from './finance';
 import type { Settings } from './settings';
 
 export const LIFE_EXPECTANCY = 84.13;
@@ -39,6 +42,7 @@ export type Projection = {
   peopleHours: number | null;
   workHours: number | null;
   finance: FinanceProjection | null;
+  financeWithInheritance: FinanceProjection | null;
 };
 
 export function calculateProjection(
@@ -78,9 +82,29 @@ export function calculateProjection(
   const horizonAge = fractionalAge(birth, horizonOrdinal);
   const financeAge =
     remainingDays === 0 ? Math.max(currentAge, horizonAge) : currentAge;
-  const finance =
-    settings.finance === null || settings.financeRequiresReturnReview === true
-      ? null
-      : projectFinance(settings.finance, financeAge, horizonAge);
-  return { currentAge, remainingDays, peopleHours, workHours, finance };
+  const financeSettings = settings.financeRequiresReturnReview
+    ? null
+    : settings.finance;
+  const finance = financeSettings
+    ? projectFinance(financeSettings, financeAge, horizonAge)
+    : null;
+  const financeWithInheritance =
+    financeSettings?.inheritance &&
+    isFinanceEventInProjection(
+      financeSettings.inheritance,
+      financeAge,
+      horizonAge,
+    )
+      ? projectFinance(financeSettings, financeAge, horizonAge, {
+          includeInheritance: true,
+        })
+      : null;
+  return {
+    currentAge,
+    remainingDays,
+    peopleHours,
+    workHours,
+    finance,
+    financeWithInheritance,
+  };
 }

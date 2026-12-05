@@ -6,6 +6,7 @@ import {
 } from './projection';
 import {
   MAX_FINANCE_RATE_PCT,
+  MAX_FINANCE_YEN,
   MAX_PROJECTION_AGE,
   MIN_FINANCE_RATE_PCT,
   type FinanceSettings,
@@ -70,6 +71,22 @@ type Copy = {
   signedHint: string;
   currency: string;
   currencyNote: string;
+  parentSection: string;
+  parentExpense: string;
+  inheritance: string;
+  eventAge: string;
+  eventAgeHint: string;
+  parentAmountHint: string;
+  inheritanceHint: string;
+  excludedInheritance: string;
+  baseline: string;
+  withInheritance: string;
+  parentAmountLabel: string;
+  inheritanceAmountLabel: string;
+  balanceHeader: string;
+  finalBalance: string;
+  invalidParentEvent: string;
+  invalidInheritanceEvent: string;
 };
 const copy: Record<Language, Copy> = {
   ja: {
@@ -123,6 +140,27 @@ const copy: Record<Language, Copy> = {
     currency: '通貨',
     currencyNote:
       '通貨を変えると単位表示だけが変わります。金額は換算されません。',
+    parentSection: '親のための支出と相続',
+    parentExpense: '親のために自分のお金で支払う支出',
+    inheritance: '受け取る相続額（手取り見込み）',
+    eventAge: 'あなたの年齢',
+    eventAgeHint:
+      'いまの年齢は今日として計算します。予定は今日から基準年齢までを対象にします。',
+    parentAmountHint:
+      '親自身のお金で払う分を除き、あなたが負担する額だけ入力してください。',
+    inheritanceHint:
+      '親御さん自身が使う予定のお金も考慮し、受け取る手取り額を入力します。',
+    excludedInheritance: '相続を含まない試算',
+    baseline: '相続なし',
+    withInheritance: '相続あり',
+    parentAmountLabel: '負担額',
+    inheritanceAmountLabel: '手取り額',
+    balanceHeader: '資産額',
+    finalBalance: '基準年齢時点の資産',
+    invalidParentEvent:
+      '親の支出は、年齢（0〜120）と正の金額を両方入力するか、両方空欄にしてください。',
+    invalidInheritanceEvent:
+      '相続は、年齢（0〜120）と正の金額を両方入力するか、両方空欄にしてください。',
   },
   en: {
     title: 'Looking ahead',
@@ -176,6 +214,27 @@ const copy: Record<Language, Copy> = {
     currency: 'Currency',
     currencyNote:
       'Changing currency only changes the unit label; amounts are not converted.',
+    parentSection: 'Parent expenses and inheritance',
+    parentExpense: 'Parent expense paid from your own money',
+    inheritance: 'Estimated net inheritance received',
+    eventAge: 'Your age',
+    eventAgeHint:
+      'Your current age means today. The estimate covers events from today through the benchmark age.',
+    parentAmountHint:
+      'Enter only what you pay; exclude any amount paid with your parents’ own money.',
+    inheritanceHint:
+      'Estimate what you would receive after allowing for your parent’s own planned spending.',
+    excludedInheritance: 'Estimate excludes inheritance',
+    baseline: 'Without inheritance',
+    withInheritance: 'With inheritance',
+    parentAmountLabel: 'Amount you pay',
+    inheritanceAmountLabel: 'Net amount received',
+    balanceHeader: 'Balance',
+    finalBalance: 'Assets at benchmark age',
+    invalidParentEvent:
+      'For parent expenses, enter both an age (0–120) and a positive amount, or leave both blank.',
+    invalidInheritanceEvent:
+      'For inheritance, enter both an age (0–120) and a positive amount, or leave both blank.',
   },
 };
 type DraftBand = {
@@ -194,6 +253,10 @@ type Draft = {
   netFlow: string;
   bands: DraftBand[];
   currency: string;
+  parentAge: string;
+  parentAmount: string;
+  inheritanceAge: string;
+  inheritanceAmount: string;
 };
 
 export function mountPhone(
@@ -256,6 +319,18 @@ export function mountPhone(
     currency: isCurrencyCode(options.settings?.currency)
       ? options.settings!.currency!
       : defaultCurrency(navigator.language),
+    parentAge: options.settings?.finance?.parentSpending
+      ? String(options.settings.finance.parentSpending.age)
+      : '',
+    parentAmount: options.settings?.finance?.parentSpending
+      ? String(options.settings.finance.parentSpending.amount)
+      : '',
+    inheritanceAge: options.settings?.finance?.inheritance
+      ? String(options.settings.finance.inheritance.age)
+      : '',
+    inheritanceAmount: options.settings?.finance?.inheritance
+      ? String(options.settings.finance.inheritance.amount)
+      : '',
   };
   let busy = false,
     message = '';
@@ -287,14 +362,14 @@ export function mountPhone(
       ? ageFromBirthDate(saved.current.birthDate, options.today())
       : null;
     const profileSummary = `${existingAge === null ? draft.age : existingAge}${c.ageSummary}`;
-    root.innerHTML = `<main class="mm-phone"><header><h1>${c.title}</h1><label class="mm-language"><span class="sr-only">${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label></header>${cards}${p?.finance ? financeResult(p.finance, language, c, currency) : ''}<form novalidate><details data-key="profile" ${open.has('profile') ? 'open' : ''}><summary>${c.profile}<small>${escape(profileSummary)}</small></summary>${numberField('age', c.startingAge, draft.age, '0', String(MAX_PROJECTION_AGE))}<p class="mm-note">${escape(c.provisionalAge)}</p></details><details data-key="time" ${open.has('time') ? 'open' : ''}><summary>${c.time}</summary><fieldset><legend>${c.people}</legend>${numberField('peopleHours', c.hoursWeek, draft.peopleHours, '0', '168')}</fieldset><fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${numberField('workEndAge', c.endAge, draft.workEndAge, '0', String(MAX_PROJECTION_AGE))}</fieldset></details><section class="mm-money"><h2>${c.money}</h2><p class="mm-note">${saved.current?.financeRequiresReturnReview ? escape(c.returnReview) : language === 'ja' ? '基準年齢時点の資産を現在価値で試算します。' : 'Shows an estimate in today’s money at the benchmark age.'}</p><label>${escape(c.currency)}<select name="currency">${currencyChoices()
+    root.innerHTML = `<main class="mm-phone"><header><h1>${c.title}</h1><label class="mm-language"><span class="sr-only">${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label></header>${cards}${p?.finance ? financeResult(p.finance, p.financeWithInheritance, language, c, currency) : ''}<form novalidate><details data-key="profile" ${open.has('profile') ? 'open' : ''}><summary>${c.profile}<small>${escape(profileSummary)}</small></summary>${numberField('age', c.startingAge, draft.age, '0', String(MAX_PROJECTION_AGE))}<p class="mm-note">${escape(c.provisionalAge)}</p></details><details data-key="time" ${open.has('time') ? 'open' : ''}><summary>${c.time}</summary><fieldset><legend>${c.people}</legend>${numberField('peopleHours', c.hoursWeek, draft.peopleHours, '0', '168')}</fieldset><fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${numberField('workEndAge', c.endAge, draft.workEndAge, '0', String(MAX_PROJECTION_AGE))}</fieldset></details><section class="mm-money"><h2>${c.money}</h2><p class="mm-note">${saved.current?.financeRequiresReturnReview ? escape(c.returnReview) : language === 'ja' ? '基準年齢時点の資産を現在価値で試算します。' : 'Shows an estimate in today’s money at the benchmark age.'}</p><label>${escape(c.currency)}<select name="currency">${currencyChoices()
       .map(
         (code) =>
           `<option value="${escape(code)}" ${draft.currency === code ? 'selected' : ''}>${escape(code)}</option>`,
       )
       .join(
         '',
-      )}</select></label><p class="mm-note">${escape(c.currencyNote)}</p>${amountField('assets', `${c.assets.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`, draft.assets)}${returnPicker(returnChoice, draft.returnPct, c.returnPct, language)}${numberField('inflation', c.inflation, draft.inflation || '0', String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT))}${signedAmountField('netFlow', `${c.netFlow.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`, draft.netFlow || '0', c.signedHint)}<details class="mm-advanced" data-key="finance-advanced" ${open.has('finance-advanced') ? 'open' : ''}><summary>${language === 'ja' ? '年齢ごとに調整' : 'Add age based adjustments'}</summary><div class="mm-bands">${draft.bands.map((b, i) => bandFields(b, i, c, draft.currency)).join('')}</div><button type="button" class="mm-add">＋ ${c.addBand}</button></details></section><button class="mm-save" type="submit" ${busy ? 'disabled' : ''}>${c.save}</button><p role="status" aria-live="polite" class="mm-message">${escape(message)}</p></form><details class="mm-method"><summary>${c.details}</summary><p>${escape(c.provisionalAge)} ${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力値からの概算です。資産は税引後リターンを入力し、現在価値で試算します。' : 'Time values are estimates from your inputs. Asset estimates use your after-tax return and today’s money.'}</p></details></main>`;
+      )}</select></label><p class="mm-note">${escape(c.currencyNote)}</p>${amountField('assets', `${c.assets.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`, draft.assets)}${returnPicker(returnChoice, draft.returnPct, c.returnPct, language)}${numberField('inflation', c.inflation, draft.inflation || '0', String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT))}${signedAmountField('netFlow', `${c.netFlow.replace(/\s*\([^)]*\)/, '')} (${draft.currency})`, draft.netFlow || '0', c.signedHint)}<details class="mm-advanced" data-key="finance-advanced" ${open.has('finance-advanced') ? 'open' : ''}><summary>${language === 'ja' ? '年齢ごとに調整' : 'Add age based adjustments'}</summary><div class="mm-bands">${draft.bands.map((b, i) => bandFields(b, i, c, draft.currency)).join('')}</div><button type="button" class="mm-add">＋ ${c.addBand}</button></details><details class="mm-parent-events" data-key="parent-events" ${open.has('parent-events') ? 'open' : ''}><summary>${escape(c.parentSection)}</summary><p class="mm-note">${escape(c.eventAgeHint)}</p>${eventFields('parent', c.parentExpense, draft.parentAge, draft.parentAmount, c, draft.currency)}<p class="mm-note">${escape(c.parentAmountHint)}</p>${eventFields('inheritance', c.inheritance, draft.inheritanceAge, draft.inheritanceAmount, c, draft.currency)}<p class="mm-note">${escape(c.inheritanceHint)}</p></details></section><button class="mm-save" type="submit" ${busy ? 'disabled' : ''}>${c.save}</button><p role="status" aria-live="polite" class="mm-message">${escape(message)}</p></form><details class="mm-method"><summary>${c.details}</summary><p>${escape(c.provisionalAge)} ${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力値からの概算です。資産は税引後リターンを入力し、現在価値で試算します。' : 'Time values are estimates from your inputs. Asset estimates use your after-tax return and today’s money.'}</p></details></main>`;
     if (busy)
       root
         .querySelectorAll<
@@ -403,6 +478,10 @@ export function mountPhone(
     draft.inflation = String(d.get('inflation') ?? '');
     draft.netFlow = String(d.get('netFlow') ?? '');
     draft.currency = String(d.get('currency') ?? draft.currency);
+    draft.parentAge = String(d.get('parentAge') ?? '');
+    draft.parentAmount = String(d.get('parentAmount') ?? '');
+    draft.inheritanceAge = String(d.get('inheritanceAge') ?? '');
+    draft.inheritanceAmount = String(d.get('inheritanceAmount') ?? '');
     draft.bands = draft.bands.map((_, i) => ({
       fromAge: String(d.get(`fromAge-${i}`) ?? ''),
       annualInflow: String(d.get(`net-${i}`) ?? ''),
@@ -424,6 +503,14 @@ export function mountPhone(
       };
     });
     const net = Number(netValue);
+    const parentSpending = parseOptionalEvent(
+      draft.parentAge,
+      draft.parentAmount,
+    );
+    const inheritance = parseOptionalEvent(
+      draft.inheritanceAge,
+      draft.inheritanceAmount,
+    );
     const finance: FinanceSettings = {
       assets: Number(assetValue),
       annualReturnPct: Number(draft.returnPct),
@@ -436,6 +523,8 @@ export function mountPhone(
         },
         ...legacyBands,
       ],
+      ...(parentSpending ? { parentSpending } : {}),
+      ...(inheritance ? { inheritance } : {}),
     };
     const financeComplete =
       assetValue !== null &&
@@ -443,6 +532,8 @@ export function mountPhone(
       returnChoice !== null &&
       netValue !== null &&
       bandValues.every((v) => v !== null) &&
+      parentSpending !== null &&
+      inheritance !== null &&
       draft.bands.every((b) => b.fromAge !== '' && b.annualInflow !== '');
     const birthDate =
       draft.age.trim() === ''
@@ -469,7 +560,13 @@ export function mountPhone(
           )
         : null;
     if (!next) {
-      message = t().invalid;
+      const invalidParent = parentSpending === null;
+      const invalidInheritance = inheritance === null;
+      message = invalidParent
+        ? t().invalidParentEvent
+        : invalidInheritance
+          ? t().invalidInheritanceEvent
+          : t().invalid;
       const section =
         !birthDate || !isBirthDate(birthDate, options.today())
           ? 'profile'
@@ -477,20 +574,24 @@ export function mountPhone(
             ? 'time'
             : 'finance';
       open.add(section);
+      if (invalidParent || invalidInheritance) open.add('parent-events');
       render();
-      const target =
-        section === 'finance' && draft.assets.trim() === ''
-          ? root.querySelector<HTMLInputElement>('[name="assets"]')
-          : section === 'finance' && draft.returnPct.trim() === ''
-            ? root.querySelector<HTMLButtonElement>('[data-return]')
-            : section === 'profile'
-              ? root.querySelector<HTMLInputElement>('[name="age"]')
-              : section === 'time'
-                ? root.querySelector<HTMLInputElement>(
-                    `[name="${invalidTimeField(draft)}"]`,
-                  )
-                : (root.querySelector<HTMLInputElement>('[name="assets"]') ??
-                  root.querySelector<HTMLInputElement>('[name^="fromAge-"]'));
+      const target = invalidParent
+        ? eventInvalidField('parent', draft.parentAge)
+        : invalidInheritance
+          ? eventInvalidField('inheritance', draft.inheritanceAge)
+          : section === 'finance' && draft.assets.trim() === ''
+            ? root.querySelector<HTMLInputElement>('[name="assets"]')
+            : section === 'finance' && draft.returnPct.trim() === ''
+              ? root.querySelector<HTMLButtonElement>('[data-return]')
+              : section === 'profile'
+                ? root.querySelector<HTMLInputElement>('[name="age"]')
+                : section === 'time'
+                  ? root.querySelector<HTMLInputElement>(
+                      `[name="${invalidTimeField(draft)}"]`,
+                    )
+                  : (root.querySelector<HTMLInputElement>('[name="assets"]') ??
+                    root.querySelector<HTMLInputElement>('[name^="fromAge-"]'));
       target?.focus();
       return;
     }
@@ -527,10 +628,26 @@ export function mountPhone(
     if (section)
       section.outerHTML = cardsMarkup(p, number, t(), language, currency);
     const result = root.querySelector('.mm-finance-result');
+    const trajectoryWasOpen =
+      result?.querySelector<HTMLDetailsElement>('[data-key="trajectory"]')
+        ?.open ?? open.has('trajectory');
     if (result)
       result.outerHTML = p?.finance
-        ? financeResult(p.finance, language, t(), currency)
+        ? financeResult(
+            p.finance,
+            p.financeWithInheritance,
+            language,
+            t(),
+            currency,
+          )
         : '';
+    const trajectory = root.querySelector<HTMLDetailsElement>(
+      '[data-key="trajectory"]',
+    );
+    if (trajectory) {
+      trajectory.open = trajectoryWasOpen;
+      if (trajectoryWasOpen) open.add('trajectory');
+    }
   }
   render();
   document.addEventListener('visibilitychange', () => {
@@ -547,7 +664,7 @@ function cardsMarkup(
   currency: string,
 ) {
   const ended = p?.remainingDays === 0;
-  return `<section class="mm-cards" aria-label="${c.title}">${card(c.people, p?.peopleHours == null ? '—' : fmt.format(p.peopleHours), language === 'ja' ? '時間' : 'hours', ended ? c.periodEnded : c.peopleHours)}${card(c.work, p?.workHours == null ? '—' : fmt.format(p.workHours), language === 'ja' ? '時間' : 'hours', ended ? c.periodEnded : c.workHours)}${card(c.money, p?.finance ? compactCurrency(p.finance.endBalance, language) : '—', `${currency} ${language === 'ja' ? '現在価値' : 'today'}`, ended && p?.finance ? c.currentAssets : c.endBalance)}</section>`;
+  return `<section class="mm-cards" aria-label="${c.title}">${card(c.people, p?.peopleHours == null ? '—' : fmt.format(p.peopleHours), language === 'ja' ? '時間' : 'hours', ended ? c.periodEnded : c.peopleHours)}${card(c.work, p?.workHours == null ? '—' : fmt.format(p.workHours), language === 'ja' ? '時間' : 'hours', ended ? c.periodEnded : c.workHours)}${card(c.money, p?.finance ? compactCurrency(p.finance.endBalance, language) : '—', `${currency} ${language === 'ja' ? '現在価値' : 'today'}`, p?.financeWithInheritance ? c.excludedInheritance : ended && p?.finance ? c.currentAssets : c.endBalance)}</section>`;
 }
 function card(title: string, value: string, unit: string, subtitle: string) {
   return `<article class="mm-card"><span>${escape(title)}</span><strong>${escape(value)}</strong><small class="mm-unit">${escape(unit)}</small><small class="mm-caption">${escape(subtitle)}</small></article>`;
@@ -583,8 +700,57 @@ function returnPicker(
 function bandFields(b: DraftBand, i: number, c: Copy, currency: string) {
   return `<fieldset class="mm-band"><legend>${escape(c.fromAge)} ${i + 1}</legend>${numberField(`fromAge-${i}`, c.fromAge, b.fromAge, '0', String(MAX_PROJECTION_AGE))}${signedAmountField(`net-${i}`, `${c.netFlow.replace(/\s*\([^)]*\)/, '')} (${escape(currency)})`, b.annualInflow, c.signedHint)}<button type="button" data-remove="${i}" aria-label="${c.remove}">${c.remove}</button></fieldset>`;
 }
+function eventFields(
+  prefix: 'parent' | 'inheritance',
+  label: string,
+  age: string,
+  amount: string,
+  c: Copy,
+  currency: string,
+) {
+  return `<fieldset class="mm-event"><legend>${escape(label)}</legend>${numberField(`${prefix}Age`, c.eventAge, age, '0', String(MAX_PROJECTION_AGE))}${amountField(`${prefix}Amount`, `${prefix === 'parent' ? c.parentAmountLabel : c.inheritanceAmountLabel} (${escape(currency)})`, amount)}</fieldset>`;
+}
+function parseOptionalEvent(
+  age: string,
+  amount: string,
+): { age: number; amount: number } | null | undefined {
+  if (!age.trim() && !amount.trim()) return undefined;
+  const parsed = parseAmountDraft(amount);
+  const value = parsed === null ? NaN : Number(parsed);
+  const ageValue = Number(age);
+  if (
+    age.trim() === '' ||
+    !Number.isInteger(ageValue) ||
+    ageValue < 0 ||
+    ageValue > MAX_PROJECTION_AGE ||
+    amount.trim() === '' ||
+    parsed === null ||
+    !Number.isSafeInteger(value) ||
+    value <= 0 ||
+    value > MAX_FINANCE_YEN
+  )
+    return null;
+  return { age: ageValue, amount: value };
+}
+function eventInvalidField(
+  prefix: 'parent' | 'inheritance',
+  age: string,
+): HTMLInputElement | null {
+  const ageValue = Number(age);
+  const ageInvalid =
+    age.trim() === '' ||
+    !Number.isInteger(ageValue) ||
+    ageValue < 0 ||
+    ageValue > MAX_PROJECTION_AGE;
+  return document.querySelector<HTMLInputElement>(
+    `[name="${prefix}${ageInvalid ? 'Age' : 'Amount'}"]`,
+  );
+}
 function financeResult(
   finance: NonNullable<ReturnType<typeof calculateProjection>['finance']>,
+  alternative: NonNullable<
+    ReturnType<typeof calculateProjection>['financeWithInheritance']
+  > | null,
   language: Language,
   c: Copy,
   currency: string,
@@ -592,17 +758,35 @@ function financeResult(
   const ages = new Intl.NumberFormat(language === 'ja' ? 'ja-JP' : 'en-US', {
     maximumFractionDigits: 2,
   });
-  const short =
-    finance.firstShortfallAge === null
+  const short = (age: number | null) => (age === null ? '—' : ages.format(age));
+  const altByAge = new Map(alternative?.points.map((p) => [p.age, p.balance]));
+  const baseByAge = new Map(finance.points.map((p) => [p.age, p.balance]));
+  const allAges = [
+    ...new Set([
+      ...baseByAge.keys(),
+      ...(alternative?.points.map((p) => p.age) ?? []),
+    ]),
+  ].sort((a, b) => a - b);
+  const amountAt = (map: Map<number, number>, age: number) => {
+    const balance = map.get(age);
+    return balance === undefined
       ? '—'
-      : ages.format(finance.firstShortfallAge);
-  const rows = finance.points
+      : formatCurrency(Math.round(balance), language, currency);
+  };
+  const rows = allAges
     .map(
-      (p) =>
-        `<tr><th scope="row">${ages.format(p.age)}</th><td>${formatCurrency(Math.round(p.balance), language, currency)}</td></tr>`,
+      (age) =>
+        `<tr><th scope="row">${ages.format(age)}</th><td>${amountAt(baseByAge, age)}</td>${alternative ? `<td>${amountAt(altByAge, age)}</td>` : ''}</tr>`,
     )
     .join('');
-  return `<section class="mm-finance-result">${finance.firstShortfallAge === null ? '' : `<p>${c.shortfall}<strong>${short}</strong></p>`}<details><summary>${c.trajectory}</summary><div class="mm-table-wrap"><table><thead><tr><th>${c.age}</th><th>${escape(c.balance.replace(/円|JPY/g, currency))}</th></tr></thead><tbody>${rows}</tbody></table></div></details></section>`;
+  const endBalance = (amount: number) =>
+    formatCurrency(Math.round(amount), language, currency);
+  return `<section class="mm-finance-result">
+    ${alternative ? `<h2>${escape(c.finalBalance)}</h2><p>${escape(c.baseline)}<strong>${endBalance(finance.endBalance)}</strong></p><p>${escape(c.withInheritance)}<strong>${endBalance(alternative.endBalance)}</strong></p>` : ''}
+    ${finance.firstShortfallAge === null ? '' : `<p>${alternative ? `${escape(c.baseline)} · ` : ''}${escape(c.shortfall)}<strong>${short(finance.firstShortfallAge)}</strong></p>`}
+    ${alternative?.firstShortfallAge != null ? `<p>${escape(c.withInheritance)} · ${escape(c.shortfall)}<strong>${short(alternative.firstShortfallAge)}</strong></p>` : ''}
+    <details data-key="trajectory"><summary>${escape(c.trajectory)}</summary><div class="mm-table-wrap"><table><thead><tr><th>${escape(c.age)}</th><th>${escape(alternative ? c.baseline : c.balanceHeader)} (${escape(currency)})</th>${alternative ? `<th>${escape(c.withInheritance)} (${escape(currency)})</th>` : ''}</tr></thead><tbody>${rows}</tbody></table></div></details>
+  </section>`;
 }
 function nullable(value: string): number | null {
   return value.trim() === '' ? null : Number(value);

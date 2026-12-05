@@ -4,11 +4,38 @@ export type FinanceBand = {
   annualOutflow: number;
 };
 
+export type FinanceEvent = { age: number; amount: number };
+
+function financeEventEffectiveAge(
+  event: FinanceEvent,
+  currentAge: number,
+  horizonAge: number,
+): number | null {
+  if (
+    currentAge >= horizonAge ||
+    event.age < Math.floor(currentAge) ||
+    event.age > horizonAge
+  ) {
+    return null;
+  }
+  return event.age <= currentAge ? currentAge : event.age;
+}
+
+export function isFinanceEventInProjection(
+  event: FinanceEvent,
+  currentAge: number,
+  horizonAge: number,
+): boolean {
+  return financeEventEffectiveAge(event, currentAge, horizonAge) !== null;
+}
+
 export type FinanceSettings = {
   assets: number;
   annualReturnPct: number;
   inflationPct: number;
   bands: FinanceBand[];
+  parentSpending?: FinanceEvent;
+  inheritance?: FinanceEvent;
 };
 
 export type FinanceProjection = {
@@ -56,6 +83,27 @@ export function isFinanceSettings(input: unknown): input is FinanceSettings {
     (1 + candidate.annualReturnPct / 100) / (1 + candidate.inflationPct / 100);
   if (realGrowthFactor > 200) return false;
 
+  const isEvent = (event: unknown): event is FinanceEvent => {
+    if (!event || typeof event !== 'object') return false;
+    const value = event as Record<string, unknown>;
+    return (
+      typeof value.age === 'number' &&
+      Number.isInteger(value.age) &&
+      value.age >= 0 &&
+      value.age <= MAX_PROJECTION_AGE &&
+      typeof value.amount === 'number' &&
+      Number.isSafeInteger(value.amount) &&
+      value.amount > 0 &&
+      value.amount <= MAX_FINANCE_YEN
+    );
+  };
+  if (
+    (candidate.parentSpending !== undefined &&
+      !isEvent(candidate.parentSpending)) ||
+    (candidate.inheritance !== undefined && !isEvent(candidate.inheritance))
+  )
+    return false;
+
   const ages = new Set<number>();
   return candidate.bands.every((band: unknown) => {
     if (!band || typeof band !== 'object') return false;
@@ -80,6 +128,7 @@ export function projectFinance(
   settings: FinanceSettings,
   currentAge: number,
   horizonAge: number,
+  options: { includeInheritance?: boolean } = {},
 ): FinanceProjection {
   if (!isFinanceSettings(settings))
     throw new RangeError('Invalid finance settings');
@@ -100,7 +149,27 @@ export function projectFinance(
   if (currentAge >= horizonAge) {
     return { points, endBalance: balance, firstShortfallAge };
   }
-
+  const parent = settings.parentSpending;
+  const inheritance = options.includeInheritance
+    ? settings.inheritance
+    : undefined;
+  const parentAge = parent
+    ? financeEventEffectiveAge(parent, currentAge, horizonAge)
+    : null;
+  const inheritanceAge = inheritance
+    ? financeEventEffectiveAge(inheritance, currentAge, horizonAge)
+    : null;
+  const applyEvents = (age: number) => {
+    if (parent && parentAge === age) {
+      balance -= parent.amount;
+      if (firstShortfallAge === null && balance < 0) firstShortfallAge = age;
+    }
+    if (inheritance && inheritanceAge === age) balance += inheritance.amount;
+    if (!Number.isFinite(balance))
+      throw new RangeError('Projection exceeds numeric limits');
+  };
+  applyEvents(currentAge);
+  points[0].balance = balance;
   const bands = [...settings.bands].sort(
     (left, right) => left.fromAge - right.fromAge,
   );
@@ -113,7 +182,6 @@ export function projectFinance(
       boundaryAges.add(band.fromAge);
     }
   }
-
   const realGrowthFactor =
     (1 + settings.annualReturnPct / 100) / (1 + settings.inflationPct / 100);
   let intervalStart = currentAge;
@@ -139,6 +207,7 @@ export function projectFinance(
       throw new RangeError('Projection exceeds numeric limits');
     if (firstShortfallAge === null && balance < 0)
       firstShortfallAge = intervalEnd;
+    applyEvents(intervalEnd);
     points.push({ age: intervalEnd, balance });
     intervalStart = intervalEnd;
   }
