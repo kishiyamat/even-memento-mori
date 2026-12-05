@@ -57,7 +57,7 @@ type Copy = {
 };
 const copy: Record<Language, Copy> = {
   ja: {
-    title: '今日',
+    title: 'これから',
     language: '表示言語',
     people: '大切な人',
     work: '仕事',
@@ -86,20 +86,20 @@ const copy: Record<Language, Copy> = {
     details: '前提と計算',
     expectancy: `出生時の平均寿命 ${LIFE_EXPECTANCY} 年を共通の基準年齢として使います（日本・男女計・${LIFE_DATA_YEAR}年）。個人の死亡日の予測ではありません。`,
     source: '出典',
-    endBalance: '基準年齢時の資産（現在の円）',
+    endBalance: '基準日時点',
     shortfall: '資産不足の可能性がある年齢',
     trajectory: '資産推移を見る',
     age: '年齢',
     balance: '資産額（現在の円）',
-    peopleHours: '大切な人と過ごす時間',
-    workHours: '仕事に使う時間',
+    peopleHours: '基準日まで',
+    workHours: '残りの勤務時間',
     annual: '年',
     optional: '任意',
     periodEnded: '試算期間終了',
     currentAssets: '現在の資産',
   },
   en: {
-    title: 'Today',
+    title: 'Looking ahead',
     language: 'Language',
     people: 'Loved ones',
     work: 'Work',
@@ -127,13 +127,13 @@ const copy: Record<Language, Copy> = {
     details: 'Assumptions and calculation',
     expectancy: `Life expectancy at birth, ${LIFE_EXPECTANCY} years, is the shared benchmark age (Japan, both sexes, ${LIFE_DATA_YEAR}). It is not an individual death prediction.`,
     source: 'Source',
-    endBalance: 'Assets at benchmark age (today’s JPY)',
+    endBalance: 'At benchmark',
     shortfall: 'Potential shortfall age',
     trajectory: 'View asset trajectory',
     age: 'Age',
     balance: 'Assets (today’s JPY)',
-    peopleHours: 'Time with loved ones',
-    workHours: 'Time spent working',
+    peopleHours: 'To benchmark',
+    workHours: 'Remaining work',
     annual: 'yr',
     optional: 'Optional',
     periodEnded: 'Projection period ended',
@@ -211,8 +211,8 @@ export function mountPhone(
     const fmt = new Intl.NumberFormat(language === 'ja' ? 'ja-JP' : 'en-US', {
       maximumFractionDigits: 0,
     });
-    const cards = cardsMarkup(p, fmt, c);
-    root.innerHTML = `<main class="mm-phone"><header><h1>${c.title}</h1><label class="mm-language"><span class="sr-only">${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label></header>${cards}${p?.finance ? financeResult(p.finance, language, c, fmt) : ''}<form novalidate><details data-key="profile" ${open.has('profile') ? 'open' : ''}><summary>${c.profile}</summary><label>${c.birth}<input name="birthDate" type="date" value="${escape(draft.birthDate)}" required></label></details><details data-key="time" ${open.has('time') ? 'open' : ''}><summary>${c.time}</summary><fieldset><legend>${c.people}</legend>${numberField('peopleHours', c.hoursWeek, draft.peopleHours, '0', '168')}</fieldset><fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${numberField('workEndAge', c.endAge, draft.workEndAge, '0', String(MAX_PROJECTION_AGE))}</fieldset><p class="mm-note">${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p></details><details data-key="finance" ${open.has('finance') ? 'open' : ''}><summary>${c.finance}</summary><label class="mm-toggle"><input name="financeEnabled" type="checkbox" ${draft.financeEnabled ? 'checked' : ''}>${c.optional}</label><p class="mm-note">${language === 'ja' ? '基準年齢時点の資産を、現在の円で試算します。設定するまで金額は表示しません。' : 'The benchmark-age balance is shown in today’s JPY. No estimate appears until you enter assumptions.'}</p><div class="mm-finance-fields" ${draft.financeEnabled ? '' : 'hidden'}>${numberField('assets', c.assets, draft.assets, '0', String(MAX_FINANCE_YEN))}${numberField('returnPct', c.returnPct, draft.returnPct, String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT))}${numberField('inflation', c.inflation, draft.inflation, String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT))}<h3>${c.ageBand}</h3><div class="mm-bands">${draft.bands.map((b, i) => bandFields(b, i, c)).join('')}</div><button type="button" class="mm-add">＋ ${c.addBand}</button></div></details><button class="mm-save" type="submit" ${busy ? 'disabled' : ''}>${c.save}</button><p role="status" aria-live="polite" class="mm-message">${escape(message)}</p></form><details class="mm-method"><summary>${c.details}</summary><p>${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力した週あたりの時間を基準年齢まで積算した概算です。' : 'Time figures extend your weekly inputs to the benchmark age.'}</p></details></main>`;
+    const cards = cardsMarkup(p, fmt, c, language);
+    root.innerHTML = `<main class="mm-phone"><header><h1>${c.title}</h1><label class="mm-language"><span class="sr-only">${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label></header>${cards}${p?.finance ? financeResult(p.finance, language, c, fmt) : ''}<form novalidate><details data-key="profile" ${open.has('profile') ? 'open' : ''}><summary>${c.profile}</summary><label>${c.birth}<input name="birthDate" type="date" value="${escape(draft.birthDate)}" required></label></details><details data-key="time" ${open.has('time') ? 'open' : ''}><summary>${c.time}</summary><fieldset><legend>${c.people}</legend>${numberField('peopleHours', c.hoursWeek, draft.peopleHours, '0', '168')}</fieldset><fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${numberField('workEndAge', c.endAge, draft.workEndAge, '0', String(MAX_PROJECTION_AGE))}</fieldset></details><details data-key="finance" ${open.has('finance') ? 'open' : ''}><summary>${c.finance}</summary><label class="mm-toggle"><input name="financeEnabled" type="checkbox" ${draft.financeEnabled ? 'checked' : ''}>${c.optional}</label><p class="mm-note">${language === 'ja' ? '基準年齢時点の資産を、現在の円で試算します。設定するまで金額は表示しません。' : 'The benchmark-age balance is shown in today’s JPY. No estimate appears until you enter assumptions.'}</p><div class="mm-finance-fields" ${draft.financeEnabled ? '' : 'hidden'}>${numberField('assets', c.assets, draft.assets, '0', String(MAX_FINANCE_YEN))}${numberField('returnPct', c.returnPct, draft.returnPct, String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT))}${numberField('inflation', c.inflation, draft.inflation, String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT))}<h3>${c.ageBand}</h3><div class="mm-bands">${draft.bands.map((b, i) => bandFields(b, i, c)).join('')}</div><button type="button" class="mm-add">＋ ${c.addBand}</button></div></details><button class="mm-save" type="submit" ${busy ? 'disabled' : ''}>${c.save}</button><p role="status" aria-live="polite" class="mm-message">${escape(message)}</p></form><details class="mm-method"><summary>${c.details}</summary><p>${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は週あたりの設定値を基準年齢まで積算した概算です。資産は現在の円換算で、年齢区間の終わりに入出金を反映します。資産不足への借入金利は含めません。' : 'Weekly time inputs are projected to the benchmark age. Asset values use today’s JPY, with cash flows applied at the end of each age interval. No loan interest is assumed for deficits.'}</p></details></main>`;
     if (busy)
       root
         .querySelectorAll<
@@ -368,7 +368,7 @@ export function mountPhone(
       { maximumFractionDigits: 0 },
     );
     const section = root.querySelector('.mm-cards');
-    if (section) section.outerHTML = cardsMarkup(p, number, t());
+    if (section) section.outerHTML = cardsMarkup(p, number, t(), language);
     const result = root.querySelector('.mm-finance-result');
     if (result)
       result.outerHTML = p?.finance
@@ -386,15 +386,19 @@ function cardsMarkup(
   p: ReturnType<typeof calculateProjection> | null,
   fmt: Intl.NumberFormat,
   c: Copy,
+  language: Language,
 ) {
   const ended = p?.remainingDays === 0;
-  return `<section class="mm-cards" aria-label="${c.title}">${card(c.people, p?.peopleHours == null ? '—' : `${fmt.format(p.peopleHours)} h`, ended ? c.periodEnded : c.peopleHours)}${card(c.work, p?.workHours == null ? '—' : `${fmt.format(p.workHours)} h`, ended ? c.periodEnded : c.workHours)}${card(c.money, p?.finance ? formatMoney(p.finance.endBalance, fmt) : '—', ended && p?.finance ? c.currentAssets : c.money)}</section>`;
+  return `<section class="mm-cards" aria-label="${c.title}">${card(c.people, p?.peopleHours == null ? '—' : fmt.format(p.peopleHours), language === 'ja' ? '時間' : 'hours', ended ? c.periodEnded : c.peopleHours)}${card(c.work, p?.workHours == null ? '—' : fmt.format(p.workHours), language === 'ja' ? '時間' : 'hours', ended ? c.periodEnded : c.workHours)}${card(c.money, p?.finance ? compactMoney(p.finance.endBalance, language) : '—', language === 'ja' ? '円（現在価値）' : 'JPY today', ended && p?.finance ? c.currentAssets : c.endBalance)}</section>`;
 }
-function card(title: string, value: string, subtitle: string) {
-  return `<article class="mm-card"><span>${escape(title)}</span><strong>${escape(value)}</strong><small>${escape(subtitle)}</small></article>`;
+function card(title: string, value: string, unit: string, subtitle: string) {
+  return `<article class="mm-card"><span>${escape(title)}</span><strong>${escape(value)}</strong><small class="mm-unit">${escape(unit)}</small><small class="mm-caption">${escape(subtitle)}</small></article>`;
 }
-function formatMoney(value: number, fmt: Intl.NumberFormat) {
-  return `${fmt.format(Math.round(value))}円`;
+function compactMoney(value: number, language: Language) {
+  return new Intl.NumberFormat(language === 'ja' ? 'ja-JP' : 'en-US', {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(Math.round(value));
 }
 function numberField(
   name: string,
@@ -427,7 +431,7 @@ function financeResult(
         `<tr><th scope="row">${ages.format(p.age)}</th><td>${fmt.format(Math.round(p.balance))}</td></tr>`,
     )
     .join('');
-  return `<section class="mm-finance-result"><p>${language === 'ja' ? '不足の計算では借入金利を仮定しません。' : 'Deficits do not assume loan interest.'}</p><p>${language === 'ja' ? '入出金は各年齢区間の終わりに反映します。' : 'Cash flows apply at the end of each age interval.'}</p><p>${c.shortfall}<strong>${short}</strong></p><details><summary>${c.trajectory}</summary><div class="mm-table-wrap"><table><thead><tr><th>${c.age}</th><th>${c.balance}</th></tr></thead><tbody>${rows}</tbody></table></div></details></section>`;
+  return `<section class="mm-finance-result">${finance.firstShortfallAge === null ? '' : `<p>${c.shortfall}<strong>${short}</strong></p>`}<details><summary>${c.trajectory}</summary><div class="mm-table-wrap"><table><thead><tr><th>${c.age}</th><th>${c.balance}</th></tr></thead><tbody>${rows}</tbody></table></div></details></section>`;
 }
 function nullable(value: string): number | null {
   return value.trim() === '' ? null : Number(value);
