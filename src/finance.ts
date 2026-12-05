@@ -137,6 +137,53 @@ export function monthlyDebtPayment(debt: FinanceDebt): number {
   return (debt.principal * monthlyRate) / denominator;
 }
 
+type DebtSchedule = { payments: number[]; balances: number[] };
+
+function buildDebtSchedule(debt: FinanceDebt): DebtSchedule {
+  const rate = debt.annualRatePct / 1200;
+  const installment = monthlyDebtPayment(debt);
+  let outstanding = debt.principal;
+  const payments: number[] = [];
+  const balances: number[] = [outstanding];
+  for (let month = 1; month <= debt.remainingMonths; month += 1) {
+    const due = outstanding * rate;
+    const payment =
+      month === debt.remainingMonths
+        ? outstanding + due
+        : Math.min(installment, outstanding + due);
+    outstanding = Math.max(0, outstanding + due - payment);
+    payments.push(payment);
+    balances.push(outstanding);
+  }
+  return { payments, balances };
+}
+
+function getIntervalDebtAmounts(
+  schedules: DebtSchedule[],
+  elapsedStart: number,
+  elapsedEnd: number,
+  inflationPct: number,
+): { payment: number; balance: number } {
+  const startMonth = Math.floor(elapsedStart * 12 + 1e-9);
+  const endMonth = Math.floor(elapsedEnd * 12 + 1e-9);
+  let realPayments = 0;
+  let realDebtBalance = 0;
+  schedules.forEach((schedule) => {
+    for (
+      let month = startMonth + 1;
+      month <= Math.min(endMonth, schedule.payments.length);
+      month += 1
+    ) {
+      realPayments +=
+        schedule.payments[month - 1] / (1 + inflationPct / 100) ** (month / 12);
+    }
+    const paidMonths = Math.min(endMonth, schedule.payments.length);
+    const nominalBalance = schedule.balances[paidMonths];
+    realDebtBalance += nominalBalance / (1 + inflationPct / 100) ** elapsedEnd;
+  });
+  return { payment: realPayments, balance: realDebtBalance };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -333,24 +380,7 @@ export function projectFinance(
   const debtBalances: number[] = hasDebts
     ? [debts.reduce((sum, debt) => sum + debt.principal, 0)]
     : [];
-  const debtSchedules = debts.map((debt) => {
-    const rate = debt.annualRatePct / 1200;
-    const installment = monthlyDebtPayment(debt);
-    let outstanding = debt.principal;
-    const payments: number[] = [];
-    const balances: number[] = [outstanding];
-    for (let month = 1; month <= debt.remainingMonths; month += 1) {
-      const due = outstanding * rate;
-      const payment =
-        month === debt.remainingMonths
-          ? outstanding + due
-          : Math.min(installment, outstanding + due);
-      outstanding = Math.max(0, outstanding + due - payment);
-      payments.push(payment);
-      balances.push(outstanding);
-    }
-    return { payments, balances };
-  });
+  const debtSchedules = debts.map(buildDebtSchedule);
   let firstShortfallAge: number | null = balance < 0 ? currentAge : null;
   if (currentAge >= horizonAge) {
     return {
@@ -447,29 +477,15 @@ export function projectFinance(
     if (hasDebts) {
       const elapsedStart = intervalStart - currentAge;
       const elapsedEnd = intervalEnd - currentAge;
-      const startMonth = Math.floor(elapsedStart * 12 + 1e-9);
-      const endMonth = Math.floor(elapsedEnd * 12 + 1e-9);
-      let nominalPayments = 0;
-      let realDebtBalance = 0;
-      debts.forEach((debt, debtIndex) => {
-        const schedule = debtSchedules[debtIndex];
-        for (
-          let month = startMonth + 1;
-          month <= Math.min(endMonth, debt.remainingMonths);
-          month += 1
-        ) {
-          nominalPayments +=
-            schedule.payments[month - 1] /
-            (1 + settings.inflationPct / 100) ** (month / 12);
-        }
-        const paidMonths = Math.min(endMonth, debt.remainingMonths);
-        const nominalBalance = schedule.balances[paidMonths];
-        realDebtBalance +=
-          nominalBalance / (1 + settings.inflationPct / 100) ** elapsedEnd;
-      });
-      debtPayment = nominalPayments;
+      const debtAmounts = getIntervalDebtAmounts(
+        debtSchedules,
+        elapsedStart,
+        elapsedEnd,
+        settings.inflationPct,
+      );
+      debtPayment = debtAmounts.payment;
       balance -= debtPayment;
-      debtBalances.push(realDebtBalance);
+      debtBalances.push(debtAmounts.balance);
     }
     if (!Number.isFinite(balance))
       throw new RangeError('Projection exceeds numeric limits');
