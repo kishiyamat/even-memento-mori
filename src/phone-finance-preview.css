@@ -15,10 +15,16 @@
 .mm-finance-preview__today,
 .mm-finance-preview__empty,
 .mm-finance-preview__flow-note,
+.mm-finance-preview__income-gap,
 .mm-finance-preview__shortfall {
   margin: 0.2rem 0 0.55rem;
   color: #65665e;
   font-size: 0.73rem;
+}
+.mm-finance-preview__income-gap {
+  padding: 0.35rem 0.45rem;
+  border-left: 2px solid #a18b5b;
+  background: #eae6d9;
 }
 .mm-finance-preview__summary {
   display: grid;
@@ -81,6 +87,21 @@
 .mm-finance-preview__flow-note {
   margin-top: 0.45rem;
 }
+.mm-finance-preview__events {
+  margin: 0.55rem 0 0;
+  padding-left: 1.15rem;
+  color: #65665e;
+  font-size: 0.7rem;
+}
+.mm-finance-preview__events strong {
+  display: block;
+  margin-left: -1.15rem;
+  color: #282923;
+  font-weight: 550;
+}
+.mm-finance-preview__events li {
+  margin-top: 0.12rem;
+}
 .mm-finance-preview__shortfall {
   color: #8a3f35;
 }
@@ -121,6 +142,9 @@
   min-width: 6.25rem;
 }
 .mm-finance-preview th:nth-child(3) {
+  min-width: 7.5rem;
+}
+.mm-finance-preview th:nth-child(4) {
   min-width: 7.5rem;
 }
 .mm-finance-preview th,

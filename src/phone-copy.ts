@@ -1,5 +1,6 @@
 import { LIFE_DATA_YEAR, LIFE_EXPECTANCY } from './projection';
 import type { Language, PeopleFrequency } from './settings';
+import type { SpendingPurpose } from './finance';
 
 export type Copy = {
   title: string;
@@ -50,6 +51,16 @@ export type Copy = {
   provisionalAge: string;
   startingAge: string;
   otherIncome: string;
+  otherIncomeHint: string;
+  pension: string;
+  pensionAge: string;
+  pensionAmount: string;
+  pensionHint: string;
+  spendingBreakdown: string;
+  spendingPurposeNames: Record<SpendingPurpose, string>;
+  personForSpending: string;
+  daysTogether: string;
+  plannedExpense: string;
   annualSpending: string;
   laborIncome: string;
   laborFlowNote: string;
@@ -154,6 +165,21 @@ export const copy: Record<Language, Copy> = {
     provisionalAge: '初期値は仮の年齢です。ご自身の年齢に変更してください。',
     startingAge: '年齢',
     otherIncome: '年金などの収入（任意）',
+    otherIncomeHint: 'ここには家賃収入などを入力し、年金は下の欄に入力します。',
+    pension: '公的年金の目安',
+    pensionAge: '受給開始年齢',
+    pensionAmount: '年間の手取り額',
+    pensionHint:
+      '選んだ受給開始年齢で見込む年間手取り額を、現在の物価で入力します。',
+    spendingBreakdown: '年間支出の内訳',
+    spendingPurposeNames: {
+      living: '暮らすため',
+      self: '自分のため',
+      others: '人のため',
+    },
+    personForSpending: '一緒に過ごす相手（任意）',
+    daysTogether: '一緒に過ごす日数（任意）',
+    plannedExpense: '予定支出',
     annualSpending: '年間支出',
     laborIncome: '年間の手取り給与',
     laborFlowNote: '給与は退職年齢まで計上します。',
@@ -275,6 +301,22 @@ export const copy: Record<Language, Copy> = {
       'The starting age is a provisional default. Change it to your age.',
     startingAge: 'Your age',
     otherIncome: 'Pension and other income (optional)',
+    otherIncomeHint:
+      'If this includes the pension amount below, it may be counted twice.',
+    pension: 'Estimated public pension',
+    pensionAge: 'Age benefits start',
+    pensionAmount: 'Annual take-home amount',
+    pensionHint:
+      'Enter the estimated annual take-home amount for your chosen start age in today’s money.',
+    spendingBreakdown: 'Annual spending breakdown',
+    spendingPurposeNames: {
+      living: 'Living costs',
+      self: 'For myself',
+      others: 'For other people',
+    },
+    personForSpending: 'Person to spend time with (optional)',
+    daysTogether: 'Days together (optional)',
+    plannedExpense: 'Planned expense',
     annualSpending: 'Annual spending',
     laborIncome: 'Annual after-tax labor income',
     laborFlowNote: 'Pay is included until your retirement age.',

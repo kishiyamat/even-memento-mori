@@ -7,6 +7,8 @@ import {
   type PlannedSpending,
   type SpendingRecipient,
   type FinanceSettings,
+  SPENDING_PURPOSES,
+  type SpendingPurpose,
 } from './finance';
 import {
   getLovedOneFrequency,
@@ -36,11 +38,22 @@ export type Draft = {
   returnPct: string;
   inflation: string;
   annualSpending: string;
+  splitEnabled: boolean;
+  spendingLiving: string;
+  spendingSelf: string;
+  spendingOthers: string;
   otherIncome: string;
+  pensionStartAge: string;
+  pensionAmount: string;
   bands: DraftBand[];
   currency: string;
   spending: {
     recipient: SpendingRecipient | '';
+    purpose: SpendingPurpose | '';
+    person: string;
+    personInitials?: string;
+    personRelationship?: string;
+    daysTogether: string;
     age: string;
     amount: string;
   }[];
@@ -73,6 +86,8 @@ export type ParsedDraft = {
     | 'inflation'
     | 'annualSpending'
     | 'otherIncome'
+    | 'pension'
+    | 'spendingBreakdown'
     | 'laborIncome'
     | 'bands'
     | null;
@@ -129,13 +144,57 @@ export function lovedOneInvalidField(
 export function parseSpending(
   row: Draft['spending'][number],
 ): PlannedSpending | null | undefined {
-  if (!row.recipient && !row.age.trim() && !row.amount.trim()) return undefined;
-  if (!SPENDING_RECIPIENTS.includes(row.recipient as SpendingRecipient))
+  const noDetails =
+    !row.recipient &&
+    !row.person &&
+    !row.daysTogether.trim() &&
+    !row.age.trim() &&
+    !row.amount.trim();
+  if (noDetails && (!row.purpose || row.purpose === 'living')) return undefined;
+  if (row.purpose && !SPENDING_PURPOSES.includes(row.purpose)) return null;
+  if (
+    row.recipient &&
+    !SPENDING_RECIPIENTS.includes(row.recipient as SpendingRecipient)
+  )
     return null;
+  if (!row.purpose && !row.recipient) return null;
   const event = parseOptionalEvent(row.age, row.amount);
-  return event
-    ? { ...event, recipient: row.recipient as SpendingRecipient }
-    : null;
+  if (!event) return null;
+  let withPerson: PlannedSpending['withPerson'];
+  if (row.person) {
+    const [rawInitials, relationship, ...rest] = row.person.split('|');
+    const initials = normalizeInitials(rawInitials ?? '');
+    if (
+      rest.length ||
+      !initials ||
+      !LOVED_ONE_RELATIONS.some((r) => r === relationship)
+    )
+      return null;
+    withPerson = {
+      initials,
+      relationship: relationship as NonNullable<
+        PlannedSpending['withPerson']
+      >['relationship'],
+    };
+  }
+  let daysTogether: number | undefined;
+  if (row.daysTogether.trim()) {
+    daysTogether = Number(row.daysTogether);
+    if (
+      !withPerson ||
+      !Number.isInteger(daysTogether) ||
+      daysTogether < 1 ||
+      daysTogether > 366
+    )
+      return null;
+  }
+  return {
+    ...event,
+    ...(row.recipient ? { recipient: row.recipient as SpendingRecipient } : {}),
+    ...(row.purpose ? { purpose: row.purpose } : {}),
+    ...(withPerson ? { withPerson } : {}),
+    ...(daysTogether !== undefined ? { daysTogether } : {}),
+  };
 }
 export function parseOptionalEvent(
   age: string,
@@ -178,6 +237,8 @@ function financeDraftIssue(
   returnValue: number,
   inflationValue: number,
   spendingValue: string | null,
+  splitValues: [string | null, string | null, string | null] | null,
+  pensionValid: boolean,
   otherIncomeValue: string | null,
   editableBands: EditableBand[],
 ): FinanceIssue {
@@ -209,15 +270,36 @@ function financeDraftIssue(
   )
     return 'inflation';
 
-  const spending = Number(spendingValue);
+  const spending = splitValues?.every((v) => v !== null)
+    ? splitValues.reduce((sum, v) => sum + Number(v), 0)
+    : Number(spendingValue);
   const otherIncome = Number(otherIncomeValue);
   if (
-    spendingValue === null ||
+    splitValues &&
+    (splitValues.some(
+      (v) =>
+        v === null ||
+        !Number.isSafeInteger(Number(v)) ||
+        Number(v) < 0 ||
+        Number(v) > MAX_FINANCE_YEN,
+    ) ||
+      splitValues.reduce((sum, v) => sum + Number(v ?? 0), 0) > MAX_FINANCE_YEN)
+  )
+    return 'spendingBreakdown';
+  if (
+    splitValues &&
+    splitValues.every((v) => v !== null) &&
+    !Number.isSafeInteger(spending)
+  )
+    return 'spendingBreakdown';
+  if (
+    (!splitValues && spendingValue === null) ||
     !Number.isSafeInteger(spending) ||
     spending < 0 ||
     spending > MAX_FINANCE_YEN
   )
     return 'annualSpending';
+  if (!pensionValid) return 'pension';
   if (
     otherIncomeValue === null ||
     !Number.isSafeInteger(otherIncome) ||
@@ -264,6 +346,33 @@ export function parseDraft(
     draft.annualSpending.trim() === ''
       ? '0'
       : parseAmountDraft(draft.annualSpending);
+  const splitTouched = [
+    draft.spendingLiving,
+    draft.spendingSelf,
+    draft.spendingOthers,
+  ].some((value) => value.trim() !== '');
+  const splitValues =
+    draft.splitEnabled && splitTouched
+      ? ([draft.spendingLiving, draft.spendingSelf, draft.spendingOthers].map(
+          (value) => (value.trim() === '' ? '0' : parseAmountDraft(value)),
+        ) as [string | null, string | null, string | null])
+      : null;
+  const pensionParsed = draft.pensionAmount.trim()
+    ? parseAmountDraft(draft.pensionAmount)
+    : null;
+  const pensionAge = draft.pensionStartAge.trim()
+    ? Number(draft.pensionStartAge)
+    : NaN;
+  const pensionTouched =
+    draft.pensionStartAge.trim() !== '' || draft.pensionAmount.trim() !== '';
+  const pensionValid =
+    !pensionTouched ||
+    (Number.isInteger(pensionAge) &&
+      pensionAge >= 0 &&
+      pensionAge <= MAX_PROJECTION_AGE &&
+      pensionParsed !== null &&
+      Number(pensionParsed) > 0 &&
+      Number(pensionParsed) <= MAX_FINANCE_YEN);
   const otherIncomeValue =
     draft.otherIncome.trim() === '' ? '0' : parseAmountDraft(draft.otherIncome);
   const laborValue =
@@ -303,7 +412,9 @@ export function parseDraft(
         annualOutflow: Number(band.outflow ?? 0),
       };
     });
-  const spending = Number(spendingValue);
+  const spending = splitValues?.every((v) => v !== null)
+    ? splitValues.reduce((sum, v) => sum + Number(v), 0)
+    : Number(spendingValue);
   const otherIncome = Number(otherIncomeValue);
   const plannedSpending = draft.spending.map((row) => parseSpending(row));
   const invalidSpendingRow = plannedSpending.findIndex((row) => row === null);
@@ -340,7 +451,9 @@ export function parseDraft(
     assetValue,
     returnValue,
     inflationValue,
-    spendingValue,
+    splitValues?.every((v) => v !== null) ? String(spending) : spendingValue,
+    splitValues,
+    pensionValid,
     otherIncomeValue,
     editableBands,
   );
@@ -364,9 +477,26 @@ export function parseDraft(
         fromAge: 0,
         annualInflow: otherIncome,
         annualOutflow: spending,
+        ...(splitValues?.every((v) => v !== null)
+          ? {
+              spendingBreakdown: {
+                living: Number(splitValues[0]),
+                self: Number(splitValues[1]),
+                others: Number(splitValues[2]),
+              },
+            }
+          : {}),
       },
       ...legacyBands,
     ],
+    ...(pensionTouched && pensionValid && pensionParsed !== null
+      ? {
+          pension: {
+            startAge: pensionAge,
+            annualAmount: Number(pensionParsed),
+          },
+        }
+      : {}),
     ...(plannedSpending.length
       ? {
           spending: plannedSpending.filter(
@@ -380,7 +510,8 @@ export function parseDraft(
   const financeComplete =
     finalFinanceIssue === null &&
     plannedSpending.every((row) => row !== null) &&
-    inheritance !== null;
+    inheritance !== null &&
+    pensionValid;
 
   return {
     finance,

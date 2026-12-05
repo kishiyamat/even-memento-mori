@@ -1,7 +1,18 @@
+import {
+  LOVED_ONE_RELATIONS,
+  normalizeInitials,
+  type LovedOneRelation,
+} from './loved-ones';
+
+export const SPENDING_PURPOSES = ['living', 'self', 'others'] as const;
+export type SpendingPurpose = (typeof SPENDING_PURPOSES)[number];
+export type SpendingBreakdown = Record<SpendingPurpose, number>;
+
 export type FinanceBand = {
   fromAge: number;
   annualInflow: number;
   annualOutflow: number;
+  spendingBreakdown?: SpendingBreakdown;
 };
 
 export type FinanceEvent = { age: number; amount: number };
@@ -12,7 +23,16 @@ export const SPENDING_RECIPIENTS = [
   'friend',
 ] as const;
 export type SpendingRecipient = (typeof SPENDING_RECIPIENTS)[number];
-export type PlannedSpending = FinanceEvent & { recipient: SpendingRecipient };
+export type PlannedSpending = FinanceEvent & {
+  recipient?: SpendingRecipient;
+  purpose?: SpendingPurpose;
+  withPerson?: { initials: string; relationship: LovedOneRelation };
+  daysTogether?: number;
+};
+
+export function getSpendingPurpose(entry: PlannedSpending): SpendingPurpose {
+  return entry.purpose ?? (entry.recipient !== undefined ? 'others' : 'living');
+}
 
 function financeEventEffectiveAge(
   event: FinanceEvent,
@@ -46,6 +66,7 @@ export type FinanceSettings = {
   spending?: PlannedSpending[];
   parentSpending?: FinanceEvent;
   inheritance?: FinanceEvent;
+  pension?: { startAge: number; annualAmount: number };
 };
 
 export type FinanceProjection = {
@@ -56,6 +77,7 @@ export type FinanceProjection = {
     laborIncome: number;
     investmentGain: number;
     otherNetFlow: number;
+    pensionIncome: number;
   }[];
   endBalance: number;
   firstShortfallAge: number | null;
@@ -94,6 +116,53 @@ function isRate(value: unknown): value is number {
   );
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isSpendingPurpose(value: unknown): value is SpendingPurpose {
+  return SPENDING_PURPOSES.some((purpose) => purpose === value);
+}
+
+function isLovedOneRelation(value: unknown): value is LovedOneRelation {
+  return LOVED_ONE_RELATIONS.some((relation) => relation === value);
+}
+
+function isSpendingBreakdown(
+  value: unknown,
+  annualOutflow: number,
+): value is SpendingBreakdown {
+  if (!isRecord(value)) return false;
+  const amounts = SPENDING_PURPOSES.map((purpose) => value[purpose]);
+  return (
+    amounts.every(isYen) &&
+    amounts.reduce((sum, amount) => sum + amount, 0) === annualOutflow
+  );
+}
+
+function isWithPerson(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.initials === 'string' &&
+    normalizeInitials(value.initials) === value.initials &&
+    isLovedOneRelation(value.relationship)
+  );
+}
+
+function isPension(
+  value: unknown,
+): value is NonNullable<FinanceSettings['pension']> {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.startAge === 'number' &&
+    Number.isFinite(value.startAge) &&
+    value.startAge >= 0 &&
+    value.startAge <= MAX_PROJECTION_AGE &&
+    isYen(value.annualAmount) &&
+    value.annualAmount > 0
+  );
+}
+
 export function isFinanceSettings(input: unknown): input is FinanceSettings {
   if (!input || typeof input !== 'object') return false;
   const candidate = input as Record<string, unknown>;
@@ -126,14 +195,30 @@ export function isFinanceSettings(input: unknown): input is FinanceSettings {
     );
   };
   const isSpending = (entry: unknown): boolean => {
-    if (!entry || typeof entry !== 'object') return false;
-    const value = entry as Record<string, unknown>;
+    if (!isRecord(entry)) return false;
+    const value = entry;
     const recipient = value.recipient;
+    const purposeProvided = value.purpose !== undefined;
+    const validPurpose = !purposeProvided || isSpendingPurpose(value.purpose);
+    const validRecipient =
+      recipient === undefined ||
+      SPENDING_RECIPIENTS.some((r) => r === recipient);
+    const hasLegacyRecipient = recipient !== undefined;
+    const validPerson =
+      value.withPerson === undefined || isWithPerson(value.withPerson);
+    const validDays =
+      value.daysTogether === undefined ||
+      (Number.isInteger(value.daysTogether) &&
+        (value.daysTogether as number) >= 1 &&
+        (value.daysTogether as number) <= 366 &&
+        value.withPerson !== undefined);
     return (
       isEvent(value) &&
-      SPENDING_RECIPIENTS.some(
-        (allowedRecipient) => allowedRecipient === recipient,
-      )
+      validPurpose &&
+      validRecipient &&
+      (purposeProvided || hasLegacyRecipient) &&
+      validPerson &&
+      validDays
     );
   };
   if (
@@ -142,13 +227,14 @@ export function isFinanceSettings(input: unknown): input is FinanceSettings {
         !candidate.spending.every(isSpending))) ||
     (candidate.parentSpending !== undefined &&
       !isEvent(candidate.parentSpending)) ||
-    (candidate.inheritance !== undefined && !isEvent(candidate.inheritance))
+    (candidate.inheritance !== undefined && !isEvent(candidate.inheritance)) ||
+    (candidate.pension !== undefined && !isPension(candidate.pension))
   )
     return false;
 
   const ages = new Set<number>();
   return candidate.bands.every((band: unknown) => {
-    if (!band || typeof band !== 'object') return false;
+    if (!isRecord(band)) return false;
     const value = band as Record<string, unknown>;
     if (
       typeof value.fromAge !== 'number' ||
@@ -157,6 +243,8 @@ export function isFinanceSettings(input: unknown): input is FinanceSettings {
       value.fromAge > MAX_PROJECTION_AGE ||
       !isYen(value.annualInflow) ||
       !isYen(value.annualOutflow) ||
+      (value.spendingBreakdown !== undefined &&
+        !isSpendingBreakdown(value.spendingBreakdown, value.annualOutflow)) ||
       ages.has(value.fromAge)
     )
       return false;
@@ -229,6 +317,13 @@ export function projectFinance(
       boundaryAges.add(band.fromAge);
     }
   }
+  if (
+    settings.pension &&
+    settings.pension.startAge > currentAge &&
+    settings.pension.startAge < horizonAge
+  ) {
+    boundaryAges.add(settings.pension.startAge);
+  }
   const realGrowthFactor =
     (1 + settings.annualReturnPct / 100) / (1 + settings.inflationPct / 100);
   let intervalStart = currentAge;
@@ -259,6 +354,14 @@ export function projectFinance(
         : 0;
     const laborIncome = (settings.annualLaborIncome ?? 0) * laborDuration;
     balance += laborIncome;
+    const pensionIncome = settings.pension
+      ? settings.pension.annualAmount *
+        Math.max(
+          0,
+          intervalEnd - Math.max(intervalStart, settings.pension.startAge),
+        )
+      : 0;
+    balance += pensionIncome;
     if (!Number.isFinite(balance))
       throw new RangeError('Projection exceeds numeric limits');
     if (firstShortfallAge === null && balance < 0)
@@ -269,6 +372,7 @@ export function projectFinance(
       laborIncome,
       investmentGain,
       otherNetFlow,
+      pensionIncome,
     });
     applyEvents(intervalEnd);
     points.push({ age: intervalEnd, balance });

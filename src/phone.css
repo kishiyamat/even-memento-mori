@@ -436,6 +436,17 @@ body {
   grid-template-columns: minmax(5.5rem, 0.7fr) minmax(0, 1.3fr);
   gap: 0 0.65rem;
 }
+.mm-spending-row > label:nth-of-type(n + 3) {
+  grid-column: 1 / -1;
+}
+.mm-pension {
+  margin: 0.6rem 0.85rem !important;
+  padding-bottom: 0.5rem !important;
+  border-top: 1px solid #e7e4db !important;
+}
+.mm-pension .mm-note {
+  margin-inline: 0;
+}
 .mm-spending-row legend,
 .mm-spending-row label:first-of-type,
 .mm-spending-row [data-remove-spending] {

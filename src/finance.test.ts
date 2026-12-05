@@ -5,6 +5,8 @@ import {
   MAX_FINANCE_YEN,
   MAX_PROJECTION_AGE,
   projectFinance,
+  getSpendingPurpose,
+  SPENDING_PURPOSES,
   type FinanceSettings,
 } from './finance';
 
@@ -47,6 +49,31 @@ describe('isFinanceSettings', () => {
     { parentSpending: { age: 20, amount: MAX_FINANCE_YEN + 1 } },
     { spending: [{ age: 20, amount: 1, recipient: 'sibling' }] },
     { spending: [{ age: 20, amount: 0, recipient: 'parent' }] },
+    { spending: [{ age: 20, amount: 1 }] },
+    { spending: [{ age: 20, amount: 1, purpose: 'gift' }] },
+    { spending: [{ age: 20, amount: 1, purpose: 'others', daysTogether: 3 }] },
+    {
+      spending: [
+        {
+          age: 20,
+          amount: 1,
+          purpose: 'others',
+          withPerson: { initials: 'AB', relationship: 'sibling' },
+        },
+      ],
+    },
+    { pension: { startAge: 121, annualAmount: 1 } },
+    { pension: { startAge: 65, annualAmount: -1 } },
+    {
+      bands: [
+        {
+          fromAge: 0,
+          annualInflow: 0,
+          annualOutflow: 10,
+          spendingBreakdown: { living: 5, self: 0, others: 0 },
+        },
+      ],
+    },
     {
       bands: [
         { fromAge: 30, annualInflow: 0, annualOutflow: 0 },
@@ -71,6 +98,72 @@ describe('isFinanceSettings', () => {
 });
 
 describe('projectFinance', () => {
+  it('exports the purpose taxonomy and maps legacy recipients to others', () => {
+    expect(SPENDING_PURPOSES).toEqual(['living', 'self', 'others']);
+    expect(
+      getSpendingPurpose({ age: 40, amount: 1, recipient: 'parent' }),
+    ).toBe('others');
+    expect(getSpendingPurpose({ age: 40, amount: 1, purpose: 'self' })).toBe(
+      'self',
+    );
+  });
+
+  it('adds recurring pension income independently of retirement and prorates periods', () => {
+    const result = projectFinance(
+      settings({
+        assets: 0,
+        annualLaborIncome: 100,
+        pension: { startAge: 40, annualAmount: 1_200 },
+        bands: [
+          {
+            fromAge: 0,
+            annualInflow: 50,
+            annualOutflow: 20,
+            spendingBreakdown: { living: 10, self: 5, others: 5 },
+          },
+        ],
+      }),
+      39.5,
+      41,
+      { workEndAge: 40 },
+    );
+    expect(
+      result.periods.map(({ pensionIncome, otherNetFlow, laborIncome }) => ({
+        pensionIncome,
+        otherNetFlow,
+        laborIncome,
+      })),
+    ).toEqual([
+      { pensionIncome: 0, otherNetFlow: 15, laborIncome: 50 },
+      { pensionIncome: 1_200, otherNetFlow: 30, laborIncome: 0 },
+    ]);
+  });
+
+  it('splits fractional pension start ages and includes already-started pension', () => {
+    const fractional = projectFinance(
+      settings({ pension: { startAge: 40.25, annualAmount: 400 } }),
+      40,
+      41,
+    );
+    expect(
+      fractional.periods.map((period) => [
+        period.startAge,
+        period.endAge,
+        period.pensionIncome,
+        period.otherNetFlow,
+      ]),
+    ).toEqual([
+      [40, 40.25, 0, 0],
+      [40.25, 41, 300, 0],
+    ]);
+
+    const futureReset = projectFinance(
+      settings({ pension: { startAge: 60, annualAmount: 1_000 } }),
+      65,
+      66,
+    );
+    expect(futureReset.periods[0].pensionIncome).toBe(1_000);
+  });
   it('reports labor, band flows, and investment gain separately by period', () => {
     const result = projectFinance(
       settings({

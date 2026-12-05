@@ -8,17 +8,17 @@ Memento Moriは、『DIE WITH ZERO』を着想源に、大切な人と過ごす�
 
 Memento Mori helps you reflect on time with loved ones, work, and money. Add each person by their initials, age, frequency (including daily), and relationship to estimate how many weeks you’ll spend together. The phone and glasses support English and Japanese. The planning horizon uses Japan’s 2024 life expectancy at birth for both sexes. To estimate future balances, enter your assets, expected annual after-tax return, annual inflation, plus your annual after-tax pay and spending. The app starts with the currency for your device’s country or region and shows balances in today’s value in the currency you choose.
 
-生活費は「年間支出」に正の金額で入力します。年金などがあれば「その他の年間収入」に入力できます。必要に応じて、支出や収入が変わる年齢と変更後の金額を設定し、保存前に資産推移を確認できます。
+年間支出は金額だけで試算でき、必要なら暮らすため・自分のため・人のための内訳を入力できます。年金は受給開始年齢と年間手取り額を指定します。給与の終了と年金の開始は別々に設定でき、保存前に年ごとの収支と資産推移を確認できます。 [資産シミュレーションの調査](docs/finance-research.md)
 
-Enter living costs as a positive amount under Annual spending. Enter pension or other recurring income when applicable. You can set the age at which those amounts change and preview the asset forecast before saving.
+Enter an annual spending total and optionally break it down by purpose. Enter pension separately with its starting age and annual take-home amount. Preview annual cash flow and the asset forecast before saving.
 
 手取り給与は退職年齢まで計上します。資産の運用損益は税引後リターンとインフレ率から現在価値で計算します。旧版で保存した入金額・出金額はそれぞれ該当する欄に引き継ぎます。
 
 After-tax work income ends at the retirement age you choose. Investment gains and losses are shown separately in today’s money. Saved inflows and outflows carry over to their corresponding fields.
 
-大切な人への支出は、支出先、支払うときの自分の年齢、負担する金額を指定して追加できます。相続の手取り見込みは別に設定し、スマートフォンで相続を含む場合と含まない場合の資産推移を比較できます。
+単発支出は目的、支払うときの自分の年齢、負担する金額を指定します。必要に応じて大切な人のイニシャル・関係と、一緒に過ごす日数を付けられます。相続の手取り見込みは別に設定し、スマートフォンで相続を含む場合と含まない場合の資産推移を比較できます。
 
-For each expense you plan for someone important, choose a recipient category, your age when you’ll pay, and how much you’ll pay. Enter an estimated net inheritance separately to compare both balance paths with the same expenses.
+For each one-time expense, choose its purpose, your age when you’ll pay, and the amount. You can also tag a loved one and record how many days you plan to spend together. Enter an estimated net inheritance separately to compare both balance paths with the same expenses.
 
 ## セットアップと確認
 
