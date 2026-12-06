@@ -1,6 +1,6 @@
 # Memento Mori for Even G2
 
-Memento Moriは、『DIE WITH ZERO』を着想源に、大切な人と過ごす時間、仕事の時間、お金を同じ時間軸で考えるEven G2向けアプリです。スマートフォンで前提を設定し、G2では3つの試算を順に確認できます。
+Memento Moriは、『DIE WITH ZERO』を着想源に、大切な人と過ごす時間、仕事の時間、お金を同じ時間軸で考えるEven G2向けアプリです。スマートフォンのホームとG2で3つの試算を確認できます。入力と保存はスマートフォンの「設定」と「お金」のダイアログで行います。
 
 「大切な人を追加」からイニシャル・年齢・一緒に過ごす頻度・関係を入力すると、その人と過ごせる週を見積もれます。頻度は人ごとに毎日、毎週、月1回などから選べます。寿命の平均とばらつきは生命表から初期設定し、調整できます。 [計算と出典](docs/design.md#大切な人ごとの試算)
 
@@ -8,7 +8,7 @@ Memento Moriは、『DIE WITH ZERO』を着想源に、大切な人と過ごす�
 
 Memento Mori helps you reflect on time with loved ones, work, and money. Add each person by their initials, age, frequency (including daily), and relationship to estimate how many weeks you’ll spend together. The phone and glasses support English and Japanese. The planning horizon uses Japan’s 2024 life expectancy at birth for both sexes. To estimate future balances, enter your assets, expected annual after-tax return, annual inflation, plus your annual after-tax pay and spending. The app starts with the currency for your device’s country or region and shows balances in today’s value in the currency you choose.
 
-「お金」では、現在の金融資産、年間支出、税引後リターンをもとに概算と資産推移を表示します。手取り給与は必要に応じて入力できます。「お金」のダイアログで基本・試算・詳細を切り替えます。「詳細」で年金、ローン、単発支出、インフレ率などを設定すると、試算に反映されます。「試算の内訳」「年ごとの試算」は保存前に確認できます。 [資産シミュレーションの調査](docs/finance-research.md)
+「お金」では、現在の金融資産、年間支出、税引後リターンをもとに概算と資産推移を表示します。手取り給与は必要に応じて入力できます。「お金」のダイアログで基本・試算・詳細を切り替えます。「詳細」から年金、ローン、単発支出、インフレ率などを項目ごとに開いて設定できます。「試算の内訳」「年ごとの試算」は保存前に確認できます。 [資産シミュレーションの調査](docs/finance-research.md)
 
 Enter an annual spending total and optionally break it down by purpose. Enter pension separately with its starting age and annual take-home amount. Preview annual cash flow and the asset forecast before saving.
 

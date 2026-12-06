@@ -32,6 +32,7 @@ import { parseAmountDraft } from './amount';
 import { attachAmountMasks } from './amount-mask';
 import { bindAgeWheels, setAgeWheelValue } from './age-wheel';
 import './age-wheel.css';
+import { settingsDialogMarkup } from './phone-settings-dialog';
 import { copy, type Copy } from './phone-copy';
 import { financePreviewMarkup } from './phone-finance-preview';
 import {
@@ -45,8 +46,8 @@ import {
 } from './phone-form';
 import {
   cardsMarkup,
-  lovedProjectionMarkup,
   financeResult,
+  lovedProjectionMarkup,
   escape,
 } from './phone-summary';
 import {
@@ -122,10 +123,9 @@ export function mountPhone(
   },
 ): void {
   let language = options.settings?.language ?? options.language;
-  let birthDateDraft =
-    options.settings?.birthDate ??
-    birthDateForAge(DEFAULT_STARTING_AGE, options.today()) ??
-    '';
+  const defaultBirthDate =
+    birthDateForAge(DEFAULT_STARTING_AGE, options.today()) ?? '';
+  let birthDateDraft = options.settings?.birthDate ?? defaultBirthDate;
   const initialBirthDate = parseDate(birthDateDraft);
   const birthDateFields: BirthDateFields = {
     year: initialBirthDate
@@ -243,8 +243,12 @@ export function mountPhone(
     message = '';
   let birthDateInvalid = false;
   let birthDateInvalidField: keyof BirthDateFields | null = null;
-  let financeOpen = false;
+  let activeDialog: 'money' | 'settings' | null = null;
   let financeTab: 'basic' | 'estimate' | 'details' = 'basic';
+  let settingsTab: 'profile' | 'people' | 'time' = 'profile';
+  let financeDetail: string | null = null;
+  let personIndex = 0;
+  let returnFocus = '[data-settings-open="profile"]';
   let pointerActivation = false;
   let previewUpdatePending = false;
   let returnChoice: '0' | '2' | '4' | 'custom' | null =
@@ -260,40 +264,70 @@ export function mountPhone(
   let destroyAmountMasks: (() => void) | null = null;
   let destroyAgeWheels: (() => void) | null = null;
   const t = () => copy[language];
-  function financeDialog(): HTMLDialogElement | null {
-    return root.querySelector<HTMLDialogElement>('dialog#money');
+  function dialogFor(
+    id: 'money' | 'settings' | null,
+  ): HTMLDialogElement | null {
+    return id ? root.querySelector<HTMLDialogElement>(`dialog#${id}`) : null;
   }
 
-  function applyFinanceTab(dialog: HTMLDialogElement) {
+  function applyDialogView(dialog: HTMLDialogElement) {
+    const money = dialog.id === 'money';
+    const prefix = money ? 'finance' : 'settings';
+    const currentTab = money ? financeTab : settingsTab;
     dialog
-      .querySelectorAll<HTMLElement>('[data-finance-panel]')
+      .querySelectorAll<HTMLElement>(`[data-${prefix}-panel]`)
       .forEach((panel) => {
-        panel.hidden = panel.dataset.financePanel !== financeTab;
+        panel.hidden =
+          panel.getAttribute(`data-${prefix}-panel`) !== currentTab;
       });
     dialog
-      .querySelectorAll<HTMLButtonElement>('[data-finance-tab]')
+      .querySelectorAll<HTMLButtonElement>(`[data-${prefix}-tab]`)
       .forEach((tab) => {
-        const selected = tab.dataset.financeTab === financeTab;
+        const selected = tab.getAttribute(`data-${prefix}-tab`) === currentTab;
         tab.setAttribute('aria-selected', String(selected));
         tab.tabIndex = selected ? 0 : -1;
       });
+    if (!money) return;
+    const index = dialog.querySelector<HTMLElement>(
+      '[data-finance-detail-index]',
+    );
+    if (index) index.hidden = financeDetail !== null;
+    dialog
+      .querySelectorAll<HTMLElement>('[data-finance-detail-page]')
+      .forEach((page) => {
+        page.hidden = page.dataset.financeDetailPage !== financeDetail;
+      });
   }
 
-  function closeFinance(dialog: HTMLDialogElement) {
-    financeOpen = false;
+  function closeDialog(dialog: HTMLDialogElement) {
+    activeDialog = null;
     dialog.close();
     root
-      .querySelector<HTMLElement>('[data-finance-open]')
+      .querySelector<HTMLElement>(returnFocus)
       ?.focus({ preventScroll: true });
   }
 
   root.addEventListener('click', (event) => {
-    if (!(event.target as HTMLElement).closest('[data-finance-open]')) return;
-    const dialog = financeDialog();
-    if (!dialog || dialog.open) return;
-    financeOpen = true;
-    financeTab = 'basic';
-    applyFinanceTab(dialog);
+    const trigger = (event.target as HTMLElement).closest<HTMLElement>(
+      '[data-finance-open],[data-settings-open]',
+    );
+    if (!trigger || activeDialog) return;
+    message = '';
+    if (trigger.hasAttribute('data-finance-open')) {
+      activeDialog = 'money';
+      returnFocus = '[data-finance-open]';
+      financeTab = saved.current?.finance ? 'estimate' : 'basic';
+      financeDetail = null;
+    } else {
+      activeDialog = 'settings';
+      const page = trigger.dataset.settingsOpen;
+      settingsTab = page === 'people' || page === 'time' ? page : 'profile';
+      returnFocus = `[data-settings-open="${settingsTab}"]`;
+    }
+    const dialog = dialogFor(activeDialog);
+    if (!dialog) return;
+    applyDialogView(dialog);
+    dialog.querySelector('[role="status"]')?.replaceChildren();
     dialog.showModal();
   });
 
@@ -303,9 +337,10 @@ export function mountPhone(
     destroyAgeWheels?.();
     destroyAgeWheels = null;
     const scrollTop = window.scrollY;
-    const financeScroll =
-      financeDialog()?.querySelector<HTMLElement>('[data-finance-scroll]')
-        ?.scrollTop ?? 0;
+    const dialogScroll =
+      dialogFor(activeDialog)?.querySelector<HTMLElement>(
+        '[data-finance-scroll],[data-settings-scroll]',
+      )?.scrollTop ?? 0;
     const c = t();
     document.documentElement.lang = language;
     const p = summary();
@@ -321,7 +356,26 @@ export function mountPhone(
     const profileAge = ageFromBirthDate(birthDateDraft, options.today());
     const referenceAge = profileAge ?? DEFAULT_STARTING_AGE;
     const financePreview = previewMarkup();
-    root.innerHTML = `<main class="mm-phone"><header><h1>${c.title}</h1><label class="mm-language"><span class="sr-only">${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label></header>${cards}${lovedProjectionMarkup(p, c, language, fmt, peopleCount)}${p?.finance ? financeResult(p.finance, p.financeWithInheritance, language, c, currency) : ''}<form novalidate><section class="mm-profile-fields" aria-labelledby="profile-heading"><h2 id="profile-heading">${escape(c.profile)}</h2>${ageField('profileAge', c.personAge, String(referenceAge), false, language)}<details data-key="birth-precision" ${open.has('birth-precision') ? 'open' : ''}><summary>${escape(c.birthDateDetails)}</summary>${birthDateFieldsMarkup(birthDateFields, c, birthDateInvalidField, birthDateInvalid ? c.invalidBirthDate : '', showBirthDateAssumption ? c.assumedBirthDate : '')}</details></section><details data-key="people" ${open.has('people') ? 'open' : ''}><summary>${c.people}</summary><fieldset class="mm-people-fieldset"><button type="button" class="mm-loved-one-add">＋ ${escape(c.addLovedOne)}</button>${draft.lovedOnes.length === 0 && saved.current && getPeopleFrequency(saved.current) !== null ? `<div class="mm-legacy-frequency">${peopleFrequencyField(draft.peopleFrequency, c)}<p class="mm-note">${escape(c.peopleFrequencyHint)}</p>${!('peopleFrequency' in saved.current) && saved.current.peopleHoursPerWeek != null && saved.current.peopleHoursPerWeek > 0 ? `<p class="mm-note">${escape(c.legacyFrequencyHint)}</p>` : ''}</div>` : ''}<div class="mm-loved-ones">${draft.lovedOnes.map((person, i) => lovedOneFields(person, i, c, language, open)).join('')}</div></fieldset></details><details data-key="time" ${open.has('time') ? 'open' : ''}><summary>${c.time}</summary><fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${ageField('workEndAge', c.endAge, draft.workEndAge, true, language)}</fieldset></details>${financeFormMarkup(draft, c, language, returnChoice, financePreview, Boolean(saved.current?.financeRequiresReturnReview), open, financeOpen ? message : '', busy)}<button class="mm-save" type="submit" ${busy ? 'disabled' : ''}>${c.save}</button><p role="status" aria-live="polite" class="mm-message">${escape(message)}</p></form><details class="mm-method"><summary>${c.details}</summary><p>${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力値からの概算です。資産は税引後リターンを入力し、現在価値で試算します。' : 'Time values are estimates from your inputs. Asset estimates use your after-tax return and today’s money.'}</p></details></main>`;
+    const personSelector =
+      draft.lovedOnes.length > 1
+        ? `<label>${escape(c.people)}<select data-person-index>${draft.lovedOnes.map((person, index) => `<option value="${index}" ${personIndex === index ? 'selected' : ''}>${escape(person.initials || `${c.people} ${index + 1}`)}</option>`).join('')}</select></label>`
+        : '';
+    const profileMarkup = `<section class="mm-profile-fields" aria-labelledby="profile-heading"><h2 id="profile-heading">${escape(c.profile)}</h2>${ageField('profileAge', c.personAge, String(referenceAge), false, language)}<details data-key="birth-precision" ${open.has('birth-precision') ? 'open' : ''}><summary>${escape(c.birthDateDetails)}</summary>${birthDateFieldsMarkup(birthDateFields, c, birthDateInvalidField, birthDateInvalid ? c.invalidBirthDate : '', showBirthDateAssumption ? c.assumedBirthDate : '')}</details></section><label class="mm-language"><span>${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label><details class="mm-method"><summary>${c.details}</summary><p>${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力値からの概算です。資産は税引後リターンを入力し、現在価値で試算します。' : 'Time values are estimates from your inputs. Asset estimates use your after-tax return and today’s money.'}</p></details>`;
+    const savedPeople = p?.lovedOnes.length
+      ? `<details data-key="people-estimate" ${open.has('people-estimate') ? 'open' : ''}><summary>${language === 'ja' ? '大切な人との時間の試算' : 'Estimated time together'}</summary>${lovedProjectionMarkup(p, c, language, fmt, peopleCount)}</details>`
+      : '';
+    const peopleMarkup = `<fieldset class="mm-people-fieldset"><div class="mm-people-toolbar"><button type="button" class="mm-loved-one-add">＋ ${escape(c.addLovedOne)}</button>${personSelector}</div>${draft.lovedOnes.length === 0 && saved.current && getPeopleFrequency(saved.current) !== null ? `<div class="mm-legacy-frequency">${peopleFrequencyField(draft.peopleFrequency, c)}<p class="mm-note">${escape(c.peopleFrequencyHint)}</p>${!('peopleFrequency' in saved.current) && saved.current.peopleHoursPerWeek != null && saved.current.peopleHoursPerWeek > 0 ? `<p class="mm-note">${escape(c.legacyFrequencyHint)}</p>` : ''}</div>` : ''}<div class="mm-loved-ones">${draft.lovedOnes.map((person, i) => lovedOneFields(person, i, c, language, open)).join('')}</div>${savedPeople}</fieldset>`;
+    const workMarkup = `<fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${ageField('workEndAge', c.endAge, draft.workEndAge, true, language)}</fieldset>`;
+    const savedFinanceDetail = p?.finance
+      ? financeResult(
+          p.finance,
+          p.financeWithInheritance,
+          language,
+          c,
+          currency,
+        )
+      : '';
+    root.innerHTML = `<main class="mm-phone"><header><h1>${escape(c.title)}</h1><button type="button" class="mm-home-settings" data-settings-open="profile" aria-haspopup="dialog" aria-controls="settings">${escape(c.settings)}</button></header>${cards}<p class="mm-message" role="status" aria-live="polite">${activeDialog ? '' : escape(message)}</p><form novalidate>${settingsDialogMarkup(c, language, profileMarkup, peopleMarkup, workMarkup, activeDialog === 'settings' ? message : '', busy)}${financeFormMarkup(draft, c, language, returnChoice, financePreview + savedFinanceDetail, Boolean(saved.current?.financeRequiresReturnReview), open, activeDialog === 'money' ? message : '', busy)}</form></main>`;
     if (restoreScroll) window.scrollTo(0, scrollTop);
     if (busy)
       root
@@ -337,21 +391,19 @@ export function mountPhone(
         ),
       );
     const form = root.querySelector('form')!;
-    const money = financeDialog();
-    if (money) {
-      applyFinanceTab(money);
-      money.addEventListener('cancel', (event) => {
+    for (const id of ['money', 'settings'] as const) {
+      const dialog = dialogFor(id);
+      if (!dialog) continue;
+      applyDialogView(dialog);
+      dialog.addEventListener('cancel', (event) => {
         event.preventDefault();
-        if (!busy) closeFinance(money);
+        if (!busy) closeDialog(dialog);
       });
-      money.addEventListener('keydown', (event) => {
-        const activeTab = (event.target as HTMLElement).closest(
-          '[data-finance-tab]',
-        );
+      dialog.addEventListener('keydown', (event) => {
+        const selector = '[data-finance-tab],[data-settings-tab]';
+        const activeTab = (event.target as HTMLElement).closest(selector);
         if (!activeTab) return;
-        const tabs = [
-          ...money.querySelectorAll<HTMLButtonElement>('[data-finance-tab]'),
-        ];
+        const tabs = [...dialog.querySelectorAll<HTMLButtonElement>(selector)];
         const index = tabs.findIndex((tab) => tab === activeTab);
         const last = tabs.length - 1;
         const next =
@@ -369,24 +421,63 @@ export function mountPhone(
         tabs[next]?.click();
         tabs[next]?.focus({ preventScroll: true });
       });
-      money.addEventListener('click', (event) => {
+      dialog.addEventListener('click', (event) => {
         const target = event.target as HTMLElement;
-        if (target.closest('[data-finance-close]')) {
-          closeFinance(money);
+        if (target.closest('[data-finance-close],[data-settings-close]')) {
+          closeDialog(dialog);
           return;
         }
-        const tab =
-          target.closest<HTMLButtonElement>('[data-finance-tab]')?.dataset
-            .financeTab;
-        if (tab !== 'basic' && tab !== 'estimate' && tab !== 'details') return;
-        financeTab = tab;
-        applyFinanceTab(money);
-        const scroller = money.querySelector<HTMLElement>(
-          '[data-finance-scroll]',
+        const finance =
+          target.closest<HTMLElement>('[data-finance-tab]')?.dataset.financeTab;
+        const settings = target.closest<HTMLElement>('[data-settings-tab]')
+          ?.dataset.settingsTab;
+        const detail = target.closest<HTMLElement>('[data-finance-detail]')
+          ?.dataset.financeDetail;
+        if (
+          finance === 'basic' ||
+          finance === 'estimate' ||
+          finance === 'details'
+        ) {
+          financeTab = finance;
+          financeDetail = null;
+        } else if (
+          settings === 'profile' ||
+          settings === 'people' ||
+          settings === 'time'
+        ) {
+          settingsTab = settings;
+        } else if (detail) {
+          financeDetail = detail;
+        } else if (target.closest('[data-finance-detail-back]')) {
+          financeDetail = null;
+        } else return;
+        applyDialogView(dialog);
+        const scroller = dialog.querySelector<HTMLElement>(
+          '[data-finance-scroll],[data-settings-scroll]',
         );
         if (scroller) scroller.scrollTop = 0;
+        if (detail)
+          dialog
+            .querySelector<HTMLButtonElement>(
+              '[data-finance-detail-back]:not([hidden])',
+            )
+            ?.focus({ preventScroll: true });
       });
     }
+    const personNav = form.querySelector<HTMLSelectElement>(
+      '[data-person-index]',
+    );
+    const showPerson = () =>
+      form
+        .querySelectorAll<HTMLElement>('.mm-loved-row')
+        .forEach((row, index) => {
+          row.hidden = index !== personIndex;
+        });
+    showPerson();
+    personNav?.addEventListener('change', () => {
+      personIndex = Number(personNav.value);
+      showPerson();
+    });
 
     const syncBirthDateDisplay = (dateInput: HTMLInputElement) => {
       const part = (
@@ -569,13 +660,8 @@ export function mountPhone(
         displayedAge: '',
         frequency: '',
       });
-      open.add('people');
+      personIndex = draft.lovedOnes.length - 1;
       render();
-      root
-        .querySelector<HTMLInputElement>(
-          `[name="personInitials-${draft.lovedOnes.length - 1}"]`,
-        )
-        ?.focus();
     });
     form.addEventListener('click', (event) => {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>(
@@ -584,6 +670,10 @@ export function mountPhone(
       if (!button) return;
       collect(form);
       draft.lovedOnes.splice(Number(button.dataset.removeLoved), 1);
+      personIndex = Math.max(
+        0,
+        Math.min(personIndex, draft.lovedOnes.length - 1),
+      );
       render();
     });
     root.querySelector('.mm-spending-add')?.addEventListener('click', () => {
@@ -663,12 +753,13 @@ export function mountPhone(
       if (busy) return;
       void submit(form);
     });
-    if (money && financeOpen && !money.open) {
-      money.showModal();
-      const scroller = money.querySelector<HTMLElement>(
-        '[data-finance-scroll]',
+    const dialog = dialogFor(activeDialog);
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      const scroller = dialog.querySelector<HTMLElement>(
+        '[data-finance-scroll],[data-settings-scroll]',
       );
-      if (scroller) scroller.scrollTop = financeScroll;
+      if (scroller) scroller.scrollTop = dialogScroll;
     }
   }
   function collect(form: HTMLFormElement) {
@@ -736,230 +827,182 @@ export function mountPhone(
     }));
   }
   async function submit(form: HTMLFormElement) {
+    if (!activeDialog) return;
     collect(form);
-    const parsed = parseDraft(draft, returnChoice, options.today());
-    const {
-      invalidLovedOne,
-      invalidPersonField,
-      invalidSpendingRow,
-      invalidDebtRow,
-      invalidDebtField,
-      lovedOnes,
-      inheritance,
-      finance,
-      financeComplete,
-      financeIssue,
-    } = parsed;
-    const parsedBirthDate = parseBirthDateFields(
-      birthDateFields,
-      options.today(),
-    );
-    const birthDate = parsedBirthDate.date;
-    birthDateInvalid = birthDate === null;
-    birthDateInvalidField = parsedBirthDate.invalidField;
-    const next =
-      financeComplete && birthDate && isCurrencyCode(draft.currency)
-        ? validateSettings(
-            {
-              birthDate,
-              language,
-              peopleHoursPerWeek: saved.current?.peopleHoursPerWeek ?? null,
-              peopleFrequency: isPeopleFrequency(draft.peopleFrequency)
-                ? draft.peopleFrequency
-                : null,
-              workHoursPerWeek: nullable(draft.workHours),
-              workEndAge: nullable(draft.workEndAge),
-              finance,
-              lovedOnes,
-              currency: draft.currency,
-            },
-            options.today(),
-          )
-        : null;
-    const wageNeedsEndAge =
-      (finance.annualLaborIncome ?? 0) > 0 && !draft.workEndAge.trim();
-    if (!next || invalidPersonField || wageNeedsEndAge) {
-      const invalidParent = invalidSpendingRow >= 0;
-      const invalidInheritance = inheritance === null;
-      message = birthDateInvalid
-        ? t().invalidBirthDate
-        : wageNeedsEndAge
-          ? t().workEndRequired
-          : invalidPersonField
-            ? t().personValidation
-            : invalidDebtRow >= 0
-              ? t().invalidDebt
-              : invalidParent
-                ? t().invalidSpending
-                : invalidInheritance
-                  ? t().invalidInheritanceEvent
-                  : financeIssue
-                    ? financeIssueMessage(financeIssue, language)
-                    : t().invalid;
-      const section = birthDateInvalid
-        ? 'profile'
-        : wageNeedsEndAge
-          ? 'time'
-          : invalidPersonField
-            ? 'people'
-            : !validTimeDraft(draft)
-              ? 'time'
-              : 'finance';
-      open.add(section);
-      const hasAdvancedFinanceError =
-        [
-          'inflation',
-          'pension',
-          'otherIncome',
-          'bands',
-          'spendingBreakdown',
-          'debts',
-        ].includes(financeIssue ?? '') ||
-        invalidParent ||
-        invalidInheritance ||
-        invalidDebtRow >= 0;
-      if (birthDateInvalid) open.add('birth-precision');
-      if (hasAdvancedFinanceError) open.add('finance-details');
-      if (financeIssue === 'bands') open.add('finance-advanced');
-      if (financeIssue === 'otherIncome' || financeIssue === 'pension')
-        open.add('finance-income');
-      if (financeIssue === 'debts' || invalidDebtRow >= 0) open.add('debts');
-      if (
-        invalidPersonField === 'personMean' ||
-        invalidPersonField === 'personDeviation'
-      )
-        open.add(`person-advanced-${invalidLovedOne}`);
-      if (invalidParent || invalidInheritance) open.add('parent-events');
-      financeOpen =
-        section === 'finance' ||
-        (!birthDateInvalid &&
-          !invalidPersonField &&
-          !wageNeedsEndAge &&
-          (invalidDebtRow >= 0 || invalidParent || invalidInheritance));
-      if (financeOpen)
-        financeTab = hasAdvancedFinanceError ? 'details' : 'basic';
-      render();
-      let target: HTMLElement | null = null;
-      if (birthDateInvalid) {
-        target = root.querySelector<HTMLInputElement>(
-          `[name="${birthDateFieldName(birthDateInvalidField ?? 'year')}"]`,
-        );
-      } else if (invalidPersonField) {
-        target = root.querySelector<HTMLElement>(
-          `[${invalidPersonField === 'personAge' ? 'data-age-field' : 'name'}="${invalidPersonField}-${invalidLovedOne}"]`,
-        );
-      } else if (wageNeedsEndAge) {
-        target = root.querySelector<HTMLInputElement>(
-          '[data-age-field="workEndAge"]',
-        );
-      } else if (invalidDebtRow >= 0) {
-        target = root.querySelector<HTMLElement>(
-          `[name="${invalidDebtField}-${invalidDebtRow}"]`,
-        );
-      } else if (invalidParent) {
-        target = spendingInvalidField(
-          draft.spending[invalidSpendingRow],
-          invalidSpendingRow,
-        );
-      } else if (invalidInheritance) {
-        target = eventInvalidField('inheritance', draft.inheritanceAge);
-      } else if (section === 'finance' && financeIssue === 'assets') {
-        target = root.querySelector<HTMLInputElement>('[name="assets"]');
-      } else if (section === 'finance' && financeIssue === 'returnPct') {
-        target =
-          returnChoice === 'custom'
-            ? root.querySelector<HTMLInputElement>('[name="returnPct"]')
-            : root.querySelector<HTMLButtonElement>('[data-return]');
-      } else if (section === 'finance' && financeIssue === 'inflation') {
-        target = root.querySelector<HTMLInputElement>('[name="inflation"]');
-      } else if (section === 'finance' && financeIssue === 'annualSpending') {
-        target = root.querySelector<HTMLInputElement>(
-          '[name="annualSpending"]',
-        );
-      } else if (section === 'finance' && financeIssue === 'otherIncome') {
-        target = root.querySelector<HTMLInputElement>('[name="otherIncome"]');
-      } else if (section === 'finance' && financeIssue === 'pension') {
-        target = root.querySelector<HTMLElement>(
-          draft.pensionStartAge.trim()
-            ? '[name="pensionAmount"]'
-            : '[data-age-field="pensionStartAge"]',
-        );
-      } else if (
-        section === 'finance' &&
-        financeIssue === 'spendingBreakdown'
-      ) {
-        const field = !draft.spendingLiving.trim()
-          ? 'spendingLiving'
-          : !draft.spendingSelf.trim()
-            ? 'spendingSelf'
-            : !draft.spendingOthers.trim()
-              ? 'spendingOthers'
-              : 'annualSpending';
-        target = root.querySelector<HTMLInputElement>(`[name="${field}"]`);
-      } else if (section === 'finance' && financeIssue === 'laborIncome') {
-        target = root.querySelector<HTMLInputElement>(
-          '[name="annualLaborIncome"]',
-        );
-      } else if (section === 'finance' && financeIssue === 'bands') {
-        target = invalidBandField(draft.bands);
-      } else if (section === 'time') {
-        const field = invalidTimeField(draft);
-        target =
-          field === 'workEndAge'
-            ? root.querySelector<HTMLInputElement>(
-                '[data-age-field="workEndAge"]',
-              )
-            : root.querySelector<HTMLInputElement>(`[name="${field}"]`);
-      } else {
-        const invalidBand = draft.bands.findIndex(
-          (band) =>
-            band.fromAge.trim() === '' ||
-            !Number.isInteger(Number(band.fromAge)) ||
-            Number(band.fromAge) < 0 ||
-            Number(band.fromAge) > MAX_PROJECTION_AGE,
-        );
-        target =
-          invalidBand >= 0
-            ? root.querySelector<HTMLInputElement>(
-                `[data-age-field="fromAge-${invalidBand}"]`,
-              )
-            : root.querySelector<HTMLInputElement>('[name="assets"]');
-      }
-      target?.focus({ preventScroll: true });
-      target?.scrollIntoView({ block: 'center' });
+    const money = activeDialog === 'money';
+    const today = options.today();
+    const parsed = parseDraft(draft, returnChoice, today);
+    const base: Settings = saved.current ?? {
+      birthDate: defaultBirthDate,
+      language: options.language,
+      peopleHoursPerWeek: null,
+      workHoursPerWeek: null,
+      workEndAge: null,
+      finance: null,
+    };
+    const dob = parseBirthDateFields(birthDateFields, today);
+    const workEndAge = money ? base.workEndAge : nullable(draft.workEndAge);
+    const finance = money ? parsed.finance : base.finance;
+    if ((finance?.annualLaborIncome ?? 0) > 0 && workEndAge === null) {
+      activeDialog = 'settings';
+      settingsTab = 'time';
+      returnFocus = '[data-settings-open="time"]';
+      showError(t().workEndRequired, '[data-age-field="workEndAge"]');
       return;
     }
-    const savedFromFinance = financeOpen;
+
+    if (!money && !dob.date) {
+      birthDateInvalid = true;
+      birthDateInvalidField = dob.invalidField;
+      settingsTab = 'profile';
+      open.add('birth-precision');
+      showError(
+        t().invalidBirthDate,
+        `[name="${birthDateFieldName(dob.invalidField ?? 'year')}"]`,
+      );
+      return;
+    }
+    if (!money && parsed.invalidPersonField) {
+      settingsTab = 'people';
+      personIndex = parsed.invalidLovedOne;
+      const field = parsed.invalidPersonField;
+      if (field === 'personMean' || field === 'personDeviation')
+        open.add(`person-advanced-${personIndex}`);
+      const attr = field === 'personAge' ? 'data-age-field' : 'name';
+      showError(t().personValidation, `[${attr}="${field}-${personIndex}"]`);
+      return;
+    }
+    if (!money && !validTimeDraft(draft)) {
+      settingsTab = 'time';
+      const field = invalidTimeField(draft);
+      showError(
+        t().invalid,
+        field === 'workEndAge'
+          ? '[data-age-field="workEndAge"]'
+          : `[name="${field}"]`,
+      );
+      return;
+    }
+
+    if (money && !parsed.financeComplete) {
+      const issue = parsed.financeIssue;
+      financeTab = 'details';
+      let selector: string | null = null;
+      let target: (() => HTMLElement | null) | undefined;
+      message = issue ? financeIssueMessage(issue, language) : t().invalid;
+      if (parsed.invalidDebtRow >= 0) {
+        financeDetail = 'debts';
+        selector = `[name="${parsed.invalidDebtField}-${parsed.invalidDebtRow}"]`;
+        message = t().invalidDebt;
+      } else if (parsed.invalidSpendingRow >= 0) {
+        financeDetail = 'events';
+        const index = parsed.invalidSpendingRow;
+        target = () => spendingInvalidField(draft.spending[index], index);
+        message = t().invalidSpending;
+      } else if (parsed.inheritance === null) {
+        financeDetail = 'events';
+        target = () => eventInvalidField('inheritance', draft.inheritanceAge);
+        message = t().invalidInheritanceEvent;
+      } else if (issue === 'pension' || issue === 'otherIncome') {
+        financeDetail = 'income';
+        selector =
+          issue === 'otherIncome'
+            ? '[name="otherIncome"]'
+            : draft.pensionStartAge.trim()
+              ? '[name="pensionAmount"]'
+              : '[data-age-field="pensionStartAge"]';
+      } else if (issue === 'inflation') {
+        financeDetail = 'assumptions';
+        selector = '[name="inflation"]';
+      } else if (issue === 'spendingBreakdown') {
+        financeDetail = 'spending';
+        selector = '[name="spendingLiving"]';
+      } else if (issue === 'bands') {
+        financeDetail = 'bands';
+        target = () => invalidBandField(draft.bands);
+      } else {
+        financeTab = 'basic';
+        financeDetail = null;
+        selector =
+          issue === 'returnPct'
+            ? returnChoice === 'custom'
+              ? '[name="returnPct"]'
+              : '[data-return]'
+            : `[name="${issue === 'laborIncome' ? 'annualLaborIncome' : issue === 'annualSpending' ? 'annualSpending' : 'assets'}"]`;
+      }
+      render();
+      focusField(
+        target?.() ??
+          (selector ? root.querySelector<HTMLElement>(selector) : null),
+      );
+      return;
+    }
+
+    const next = validateSettings(
+      money
+        ? {
+            ...base,
+            finance,
+            currency: draft.currency,
+            financeRequiresReturnReview: undefined,
+          }
+        : {
+            ...base,
+            birthDate: dob.date,
+            language,
+            peopleFrequency: isPeopleFrequency(draft.peopleFrequency)
+              ? draft.peopleFrequency
+              : null,
+            workHoursPerWeek: nullable(draft.workHours),
+            workEndAge,
+            lovedOnes: parsed.lovedOnes,
+          },
+      today,
+    );
+    if (!next) {
+      showError(t().invalid);
+      return;
+    }
     busy = true;
     message = language === 'ja' ? '保存中…' : 'Saving…';
-    render(true);
-    if (!savedFromFinance)
-      root
-        .querySelector<HTMLElement>('.mm-message')
-        ?.scrollIntoView({ block: 'nearest' });
+    render();
     try {
       await options.save(next);
       saved.current = next;
-      draft.lovedOnes = (next.lovedOnes ?? []).map((person) =>
-        lovedOneDraft(person, options.today(), next),
-      );
+      if (!money) {
+        draft.lovedOnes = (next.lovedOnes ?? []).map((person) =>
+          lovedOneDraft(person, today, next),
+        );
+        personIndex = Math.max(
+          0,
+          Math.min(personIndex, draft.lovedOnes.length - 1),
+        );
+      }
       message = t().saved;
-      financeOpen = false;
+      activeDialog = null;
     } catch {
       message = t().failed;
     } finally {
       busy = false;
-      render(true);
-      if (savedFromFinance && !financeOpen)
+      render();
+      if (!activeDialog)
         root
-          .querySelector<HTMLElement>('[data-finance-open]')
+          .querySelector<HTMLElement>(returnFocus)
           ?.focus({ preventScroll: true });
-      if (!savedFromFinance)
-        root
-          .querySelector<HTMLElement>('.mm-message')
-          ?.scrollIntoView({ block: 'nearest' });
     }
   }
+
+  function focusField(target: HTMLElement | null) {
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function showError(text: string, selector?: string) {
+    message = text;
+    render();
+    if (selector) focusField(root.querySelector<HTMLElement>(selector));
+  }
+
   function summary() {
     return saved.current &&
       isBirthDate(saved.current.birthDate, options.today())
@@ -968,7 +1011,8 @@ export function mountPhone(
   }
   function previewMarkup() {
     const parsed = parseDraft(draft, returnChoice, options.today());
-    const date = parseBirthDateFields(birthDateFields, options.today()).date;
+    const date = saved.current?.birthDate ?? defaultBirthDate;
+    const workEndAge = saved.current?.workEndAge ?? null;
     const finance = parsed.financeComplete ? parsed.finance : null;
     let projection: ReturnType<typeof calculateProjection> | null = null;
     let previewFinance: FinanceSettings | null = null;
@@ -981,7 +1025,7 @@ export function mountPhone(
                 language,
                 peopleHoursPerWeek: null,
                 workHoursPerWeek: null,
-                workEndAge: nullable(draft.workEndAge),
+                workEndAge,
                 finance,
                 lovedOnes: [],
                 currency: draft.currency,
@@ -1002,10 +1046,9 @@ export function mountPhone(
       previewFinance,
       language,
       draft.currency,
-      nullable(draft.workEndAge),
+      workEndAge,
     );
-    return (parsed.finance.annualLaborIncome ?? 0) > 0 &&
-      !draft.workEndAge.trim()
+    return (parsed.finance.annualLaborIncome ?? 0) > 0 && workEndAge === null
       ? `<p class="mm-note mm-labor-note">${escape(t().workEndRequired)}</p>${markup}`
       : markup;
   }
@@ -1019,7 +1062,9 @@ export function mountPhone(
         ),
       ].map((detail) => [detail.dataset.previewDetail!, detail.open]),
     );
-    preview.innerHTML = previewMarkup();
+    const savedDetail =
+      preview.querySelector('.mm-finance-result')?.outerHTML ?? '';
+    preview.innerHTML = previewMarkup() + savedDetail;
     preview
       .querySelectorAll<HTMLDetailsElement>('details[data-preview-detail]')
       .forEach((detail) => {
@@ -1037,7 +1082,7 @@ export function mountPhone(
       language === 'ja' ? 'ja-JP' : 'en-US',
       { maximumFractionDigits: 0 },
     );
-    const section = root.querySelector('.mm-cards');
+    const section = root.querySelector('.mm-dashboard');
     const currency =
       saved.current?.currency && isCurrencyCode(saved.current.currency)
         ? saved.current.currency
@@ -1204,7 +1249,15 @@ function lovedOneFields(
         defaults.meanAge + Math.max(0, Number(age) - MAX_PROJECTION_AGE)
       ).toFixed(2)
     : '';
-  return `<article class="mm-loved-row"><div class="mm-loved-row__head"><strong>${escape(person.initials || c.people)}</strong><button type="button" class="mm-remove-loved" data-remove-loved="${i}">${escape(c.remove)}</button></div><label>${escape(c.initials)}<input name="personInitials-${i}" type="text" maxlength="12" autocomplete="off" value="${escape(person.initials)}" placeholder="K.T." aria-describedby="loved-hint-${i}"></label><small class="mm-note" id="loved-hint-${i}">${language === 'ja' ? '英字1〜3文字のイニシャルを使います。' : 'Use 1–3 letters for initials.'}</small>${ageField(`personAge-${i}`, c.personAge, person.age, false, language)}<label>${escape(c.peopleFrequencyLabel)}<select name="personFrequency-${i}">${peopleFrequencyOptions(person.frequency, c)}</select></label><label>${escape(c.relationship)}<select name="personRelation-${i}"><option value="">${escape(c.peopleUnset)}</option>${relation}</select></label><details class="mm-person-advanced" data-key="person-advanced-${i}" ${open.has(`person-advanced-${i}`) ? 'open' : ''}><summary>${escape(c.personAdvanced)}</summary><label>${escape(c.lifespanMean)}<input name="personMean-${i}" type="number" inputmode="decimal" min="${person.age || 0}" max="150" step="any" value="${escape(person.meanAge)}" placeholder="${defaultMean}"></label><label>${escape(c.deviation)}<input name="personDeviation-${i}" type="number" inputmode="decimal" min="0" max="50" step="any" value="${escape(person.standardDeviation)}" placeholder="${defaults?.standardDeviation ?? ''}"></label><p class="mm-note">${language === 'ja' ? '空欄には年齢別の初期値が適用されます。' : 'Blank fields use defaults for the current age.'}</p></details></article>`;
+  return `<article class="mm-loved-row">
+    <div class="mm-loved-row__inputs">
+      <label>${escape(c.initials)}<input name="personInitials-${i}" type="text" maxlength="12" autocomplete="off" value="${escape(person.initials)}" placeholder="K.T."></label>
+      <label>${escape(c.relationship)}<select name="personRelation-${i}"><option value="">${escape(c.peopleUnset)}</option>${relation}</select></label>
+      <label class="mm-loved-frequency">${escape(c.peopleFrequencyLabel)}<select name="personFrequency-${i}">${peopleFrequencyOptions(person.frequency, c)}</select></label>
+    </div>
+    ${ageField(`personAge-${i}`, c.personAge, person.age, false, language)}
+    <div class="mm-loved-row__actions"><details class="mm-person-advanced" data-key="person-advanced-${i}" ${open.has(`person-advanced-${i}`) ? 'open' : ''}><summary>${escape(c.personAdvanced)}</summary><label>${escape(c.lifespanMean)}<input name="personMean-${i}" type="number" inputmode="decimal" min="${person.age || 0}" max="150" step="any" value="${escape(person.meanAge)}" placeholder="${defaultMean}"></label><label>${escape(c.deviation)}<input name="personDeviation-${i}" type="number" inputmode="decimal" min="0" max="50" step="any" value="${escape(person.standardDeviation)}" placeholder="${defaults?.standardDeviation ?? ''}"></label><p class="mm-note">${language === 'ja' ? '空欄には年齢別の初期値が適用されます。' : 'Blank fields use defaults for the current age.'}</p></details><button type="button" class="mm-remove-loved" data-remove-loved="${i}">${escape(c.remove)}</button></div>
+  </article>`;
 }
 function peopleFrequencyField(value: string, c: Copy) {
   return `<label>${escape(c.peopleFrequencyLabel)}<select name="peopleFrequency">${peopleFrequencyOptions(value, c)}</select></label>`;

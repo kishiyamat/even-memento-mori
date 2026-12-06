@@ -42,6 +42,16 @@ body {
   font-weight: 550;
   letter-spacing: -0.025em;
 }
+.mm-home-settings {
+  min-height: 2.75rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
 .mm-language select {
   min-height: 2.75rem;
   border: 1px solid var(--line);
@@ -303,6 +313,9 @@ body {
 .mm-loved-row {
   padding: 0.2rem 0 0.65rem;
   border-bottom: 1px solid var(--line);
+}
+.mm-loved-row[hidden] {
+  display: none;
 }
 .mm-loved-row .mm-age-field {
   margin-inline: 0.85rem;

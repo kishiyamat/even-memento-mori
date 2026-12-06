@@ -76,8 +76,7 @@ export function financeFormMarkup(
       ].join('')
     : '';
   const incomeDetails = [
-    `<details class="mm-advanced" data-key="finance-income" ${open.has('finance-income') ? 'open' : ''}>`,
-    `<summary>${language === 'ja' ? '年金などの収入' : 'Pension and other income'}</summary>`,
+    `<div class="mm-finance-detail-fields" data-key="finance-income">`,
     amountField(
       'otherIncome',
       `${c.otherIncome} (${draft.currency})`,
@@ -98,29 +97,26 @@ export function financeFormMarkup(
       draft.pensionAmount,
     ),
     `<p class="mm-note">${escape(c.pensionHint)} <a href="https://www.nenkin.go.jp/denshibenri_kojin/n_net/introduction/estimatedamount.html" target="_blank" rel="noreferrer">${language === 'ja' ? 'ねんきんネットの試算' : 'Japan Pension Service estimates'}</a></p>`,
-    '</fieldset></details>',
+    '</fieldset></div>',
   ].join('');
   const advancedDetails = [
-    `<details class="mm-advanced" data-key="finance-advanced" ${open.has('finance-advanced') ? 'open' : ''}>`,
-    `<summary>${language === 'ja' ? '将来の支出・収入を設定' : 'Set future spending and income'}</summary>`,
+    `<div class="mm-finance-detail-fields" data-key="finance-advanced">`,
     `<p class="mm-note">${language === 'ja' ? '選択した年齢から、年間支出と収入の両方が切り替わります。' : 'From the selected age, both annual spending and income change.'}</p>`,
     `<div class="mm-bands">${draft.bands.map((b, i) => bandFields(b, i, c, draft.currency, language)).join('')}</div>`,
     draft.bands.length === 0
       ? `<button type="button" class="mm-add">＋ ${escape(c.addBand)}</button>`
       : '',
-    '</details>',
+    '</div>',
   ].join('');
   const debts = [
-    `<details class="mm-debts" data-key="debts" ${draft.debts.length || open.has('debts') ? 'open' : ''}>`,
-    `<summary>${escape(c.debts)}</summary>`,
+    `<div class="mm-finance-detail-fields mm-debts" data-key="debts">`,
     `<p class="mm-note">${escape(c.debtHint)}</p>`,
     `<div class="mm-debt-rows">${draft.debts.map((row, i) => debtFields(row, i, c, draft.currency)).join('')}</div>`,
     `<button type="button" class="mm-debt-add">＋ ${escape(c.debtAdd)}</button>`,
-    '</details>',
+    '</div>',
   ].join('');
   const parentEvents = [
-    `<details class="mm-parent-events" data-key="parent-events" ${open.has('parent-events') ? 'open' : ''}>`,
-    `<summary>${escape(language === 'ja' ? '大きな支出・相続' : 'Large expenses & inheritance')}</summary>`,
+    `<div class="mm-finance-detail-fields mm-parent-events" data-key="parent-events">`,
     `<p class="mm-note">${escape(c.selfFundedHint)} ${escape(c.eventAgeHint)}</p>`,
     `<div class="mm-spending-rows">${draft.spending.map((row, i) => spendingFields(row, i, c, draft.currency, language, draft.lovedOnes)).join('')}</div>`,
     `<button type="button" class="mm-spending-add">＋ ${escape(c.addSpending)}</button>`,
@@ -135,7 +131,7 @@ export function financeFormMarkup(
       language,
     ),
     `<p class="mm-note">${escape(c.inheritanceHint)}</p>`,
-    '</details>',
+    '</div>',
   ].join('');
 
   const basics = [
@@ -162,7 +158,8 @@ export function financeFormMarkup(
     `<p class="mm-note mm-labor-note">${escape(language === 'ja' ? '手取り給与は設定した退職年齢まで計上します。' : 'After-tax salary is counted through your work end age.')}</p>`,
     `</div>`,
   ].join('');
-  const details = [
+  const assumptions = [
+    `<div class="mm-finance-detail-fields" data-key="finance-assumptions">`,
     `<label>${escape(c.currency)}<select name="currency">${currencyChoices()
       .map(
         (code) =>
@@ -178,6 +175,10 @@ export function financeFormMarkup(
       String(MAX_FINANCE_RATE_PCT),
       '0',
     ),
+    '</div>',
+  ].join('');
+  const spending = [
+    `<div class="mm-finance-detail-fields" data-key="finance-spending">`,
     `<label class="mm-toggle"><input type="checkbox" name="splitEnabled" ${draft.splitEnabled ? 'checked' : ''}><span>${escape(c.spendingBreakdown)}</span></label>`,
     draft.splitEnabled
       ? [
@@ -185,10 +186,86 @@ export function financeFormMarkup(
           spendingBreakdown,
         ].join('')
       : '',
-    incomeDetails,
-    advancedDetails,
-    debts,
-    parentEvents,
+    '</div>',
+  ].join('');
+  const initialDetail = open.has('finance-income')
+    ? 'income'
+    : open.has('finance-advanced')
+      ? 'bands'
+      : open.has('debts')
+        ? 'debts'
+        : open.has('parent-events')
+          ? 'events'
+          : null;
+  const detailPages = [
+    detailPage(
+      'assumptions',
+      language === 'ja' ? '前提' : 'Assumptions',
+      assumptions,
+      language,
+      false,
+    ),
+    detailPage(
+      'spending',
+      language === 'ja' ? '支出' : 'Spending',
+      spending,
+      language,
+      false,
+    ),
+    detailPage(
+      'income',
+      language === 'ja' ? '収入' : 'Income',
+      incomeDetails,
+      language,
+      initialDetail === 'income',
+    ),
+    detailPage(
+      'bands',
+      language === 'ja' ? '年齢別の支出・収入' : 'Age based changes',
+      advancedDetails,
+      language,
+      initialDetail === 'bands',
+    ),
+    detailPage('debts', c.debts, debts, language, initialDetail === 'debts'),
+    detailPage(
+      'events',
+      language === 'ja' ? '大きな支出・相続' : 'Large expenses & inheritance',
+      parentEvents,
+      language,
+      initialDetail === 'events',
+    ),
+  ].join('');
+  const detailCategories = [
+    [
+      'assumptions',
+      language === 'ja' ? '前提' : 'Assumptions',
+      language === 'ja' ? '通貨・物価上昇率' : 'Currency · inflation',
+    ],
+    [
+      'spending',
+      language === 'ja' ? '支出' : 'Spending',
+      language === 'ja' ? '支出の内訳' : 'Spending categories',
+    ],
+    [
+      'income',
+      language === 'ja' ? '収入' : 'Income',
+      language === 'ja' ? '年金・その他' : 'Pension · other income',
+    ],
+    [
+      'bands',
+      language === 'ja' ? '年齢別の変化' : 'Age based changes',
+      language === 'ja' ? '支出・収入' : 'Spending · income',
+    ],
+    ['debts', c.debts, language === 'ja' ? '返済予定' : 'Repayment plans'],
+    [
+      'events',
+      language === 'ja' ? '大きな支出・相続' : 'Large expenses & inheritance',
+      language === 'ja' ? '予定支出・相続' : 'Planned expenses · inheritance',
+    ],
+  ] as const;
+  const details = [
+    `<nav class="mm-finance-detail-index" data-finance-detail-index${initialDetail ? ' hidden' : ''} aria-label="${escape(language === 'ja' ? '詳細カテゴリー' : 'Detail categories')}">${detailCategories.map(([key, label, hint]) => `<button type="button" class="mm-finance-detail-choice" data-finance-detail="${key}"><span>${escape(label)}</span><small>${escape(hint)}</small></button>`).join('')}</nav>`,
+    detailPages,
   ].join('');
   const tabLabels = [
     ['basic', language === 'ja' ? '基本' : 'Basics'],
@@ -197,6 +274,16 @@ export function financeFormMarkup(
   ] as const;
 
   return `<dialog id="money" class="mm-finance-dialog" aria-labelledby="money-title" aria-describedby="money-status"><header class="mm-finance-dialog__header"><h2 id="money-title">${escape(c.money)}</h2><nav class="mm-finance-dialog__tabs" aria-label="${language === 'ja' ? '資産設定' : 'Finance settings'}" role="tablist">${tabLabels.map(([key, label], index) => `<button type="button" id="money-tab-${key}" role="tab" data-finance-tab="${key}" aria-controls="money-panel-${key}" aria-selected="${index === 0}" tabindex="${index === 0 ? '0' : '-1'}">${label}</button>`).join('')}</nav></header><div class="mm-finance-dialog__body" data-finance-scroll><section id="money-panel-basic" role="tabpanel" aria-labelledby="money-tab-basic" data-finance-panel="basic">${basics}</section><section id="money-panel-estimate" role="tabpanel" aria-labelledby="money-tab-estimate" data-finance-panel="estimate" hidden><div data-finance-preview>${financePreview}</div></section><section id="money-panel-details" role="tabpanel" aria-labelledby="money-tab-details" data-finance-panel="details" hidden><div class="mm-finance-details">${details}</div></section></div><footer class="mm-finance-dialog__footer"><p id="money-status" class="mm-finance-dialog__status" role="status" aria-live="polite">${escape(status)}</p><button type="submit" class="mm-save" ${busy ? 'disabled' : ''}>${escape(c.save)}</button><button type="button" data-finance-close autofocus>${language === 'ja' ? '閉じる' : 'Close'}</button></footer></dialog>`;
+}
+
+function detailPage(
+  key: string,
+  title: string,
+  contents: string,
+  language: Language,
+  active: boolean,
+): string {
+  return `<section class="mm-finance-detail-page" data-finance-detail-page="${key}"${active ? '' : ' hidden'}><header class="mm-finance-detail-page__header"><button type="button" data-finance-detail-back>← ${language === 'ja' ? '戻る' : 'Back'}</button><h3>${escape(title)}</h3></header>${contents}</section>`;
 }
 
 export function numberField(

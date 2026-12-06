@@ -4,6 +4,8 @@ import type { SpendingPurpose } from './finance';
 
 export type Copy = {
   title: string;
+  settings: string;
+  close: string;
   language: string;
   people: string;
   work: string;
@@ -118,6 +120,8 @@ export type Copy = {
 export const copy: Record<Language, Copy> = {
   ja: {
     title: 'これから',
+    settings: '設定',
+    close: '閉じる',
     language: '表示言語',
     people: '大切な人',
     work: '仕事',
@@ -269,6 +273,8 @@ export const copy: Record<Language, Copy> = {
   },
   en: {
     title: 'Looking ahead',
+    settings: 'Settings',
+    close: 'Close',
     language: 'Language',
     people: 'Loved ones',
     work: 'Work',

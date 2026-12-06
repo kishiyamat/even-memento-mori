@@ -1,3 +1,4 @@
+import './phone-dashboard.css';
 import { calculateProjection } from './projection';
 import { compactCurrency, formatCurrency } from './currency';
 import type { Language } from './settings';
@@ -11,16 +12,132 @@ export function cardsMarkup(
   currency: string,
   lovedOneCount = 0,
 ) {
-  const ended = p?.remainingDays === 0;
-  const peopleValue = p?.peopleWeeks == null ? '—' : fmt.format(p.peopleWeeks);
-  const peopleContext =
-    p?.peopleWeeks == null
-      ? c.peopleUnset
-      : ended
-        ? c.periodEnded
-        : c.peopleWeeks;
-  return `<section class="mm-cards" aria-label="${c.title}">${card(c.people, lovedOneCount ? fmt.format(lovedOneCount) : peopleValue, lovedOneCount ? (language === 'ja' ? '人' : 'people') : p?.peopleWeeks == null ? '' : language === 'ja' ? '週' : 'weeks', lovedOneCount ? c.expectedWeeks : peopleContext)}${card(c.work, p?.workHours == null ? '—' : fmt.format(p.workHours), language === 'ja' ? '時間' : 'hours', ended ? c.periodEnded : c.workHours)}${card(c.money, p?.finance ? compactCurrency(p.finance.endBalance, language) : '—', `${currency} ${language === 'ja' ? '現在価値' : 'today'}`, p?.financeWithInheritance ? c.excludedInheritance : ended && p?.finance ? c.currentAssets : c.endBalance, true)}</section>`;
+  const person = p?.lovedOnes[0];
+  const peopleValue = person
+    ? person.weeks == null
+      ? '—'
+      : fmt.format(person.weeks)
+    : p?.peopleWeeks == null
+      ? '—'
+      : fmt.format(p.peopleWeeks);
+  const peopleUnit =
+    person?.weeks != null || (!person && p?.peopleWeeks != null)
+      ? language === 'ja'
+        ? '週'
+        : 'weeks'
+      : '';
+  const peopleContext = person
+    ? `${person.initials} · ${c.relationNames[person.relationship] ?? person.relationship}`
+    : lovedOneCount > 0
+      ? language === 'ja'
+        ? '詳細を設定'
+        : 'Set up details'
+      : p?.peopleWeeks == null
+        ? c.peopleUnset
+        : language === 'ja'
+          ? '一緒に過ごせる見込み'
+          : 'Estimated time together';
+  const peopleCountLabel =
+    language === 'ja'
+      ? `${fmt.format(lovedOneCount)}人`
+      : `${fmt.format(lovedOneCount)} people`;
+  const workValue =
+    p?.workHours == null ? '—' : fmt.format(Math.round(p.workHours));
+  const workContext =
+    p?.remainingDays === 0
+      ? c.periodEnded
+      : p?.workHours == null
+        ? language === 'ja'
+          ? '時間の設定'
+          : 'Set up time'
+        : language === 'ja'
+          ? '残りの勤務時間'
+          : 'Hours remaining';
+  const finance = p?.finance;
+  const endBalance = finance
+    ? formatCurrency(Math.round(finance.endBalance), language, currency)
+    : '—';
+  const points = finance?.points ?? [];
+  const chart = points.length > 1 ? trajectoryChart(points, language, fmt) : '';
+  const startBalance = points.length
+    ? formatCurrency(Math.round(points[0]!.balance), language, currency)
+    : null;
+  const moneyCaption = finance
+    ? language === 'ja'
+      ? '基準年齢まで · 現在価値'
+      : 'At benchmark · today’s value'
+    : language === 'ja'
+      ? '資産の設定'
+      : 'Set up assets';
+  const accessibleTrajectory = points.length
+    ? language === 'ja'
+      ? `資産推移。${points.map((point) => `${fmt.format(point.age)}歳 ${formatCurrency(Math.round(point.balance), language, currency)}`).join('、')}`
+      : `Asset trajectory. ${points.map((point) => `age ${fmt.format(point.age)}, ${formatCurrency(Math.round(point.balance), language, currency)}`).join('; ')}`
+    : language === 'ja'
+      ? finance
+        ? '推移データがありません'
+        : '資産推移は未設定です'
+      : finance
+        ? 'No trajectory data'
+        : 'Asset trajectory is not set';
+
+  return `<section class="mm-dashboard" aria-label="${escape(c.title)}">
+    <div class="mm-dashboard__time-grid">
+      <button type="button" class="mm-dashboard__tile" data-settings-open="people" aria-label="${escape(`${c.people}: ${peopleValue} ${peopleUnit}, ${peopleContext}`)}">
+        <span class="mm-dashboard__eyebrow">${escape(c.people)}<small>${escape(peopleCountLabel)}</small></span>
+        <strong class="mm-dashboard__value">${escape(peopleValue)}<small>${escape(peopleUnit)}</small></strong>
+        <span class="mm-dashboard__context">${escape(peopleContext)}</span>
+      </button>
+      <button type="button" class="mm-dashboard__tile" data-settings-open="time" aria-label="${escape(`${c.work}: ${workValue} ${language === 'ja' ? '時間' : 'hours'}, ${workContext}`)}">
+        <span class="mm-dashboard__eyebrow">${escape(c.work)}</span>
+        <strong class="mm-dashboard__value">${escape(workValue)}<small>${language === 'ja' ? '時間' : 'h'}</small></strong>
+        <span class="mm-dashboard__context">${escape(workContext)}</span>
+      </button>
+    </div>
+    <button type="button" class="mm-dashboard__assets" data-finance-open aria-haspopup="dialog" aria-controls="money" aria-label="${escape(`${c.money}: ${endBalance}, ${moneyCaption}`)}">
+      <span class="mm-dashboard__assets-head"><span class="mm-dashboard__eyebrow">${escape(c.money)}<small>${escape(language === 'ja' ? '基準資産' : 'BENCHMARK ASSETS')}</small></span><strong class="mm-dashboard__asset-value">${escape(finance ? compactCurrency(finance.endBalance, language) : '—')}<small>${escape(currency)}</small></strong></span>
+      ${chart || `<span class="mm-dashboard__chart-empty">${escape(language === 'ja' ? (finance ? '推移データがありません' : '資産推移は未設定です') : finance ? 'No trajectory data' : 'Asset trajectory is not set')}</span>`}
+      <span class="mm-dashboard__assets-foot"><span>${escape(moneyCaption)}</span><span>${startBalance ? `${escape(startBalance)} → ` : ''}${escape(endBalance)}</span></span>
+      <span class="sr-only" role="img" aria-label="${escape(accessibleTrajectory)}"></span>
+    </button>
+  </section>`;
 }
+
+function trajectoryChart(
+  points: { age: number; balance: number }[],
+  language: Language,
+  fmt: Intl.NumberFormat,
+) {
+  const width = 280;
+  const height = 58;
+  const values = points.map((point) => point.balance);
+  const min = Math.min(0, ...values);
+  const max = Math.max(0, ...values);
+  const span = max - min || 1;
+  const start = points[0]!;
+  const end = points[points.length - 1]!;
+  const ageSpan = end.age - start.age || 1;
+  const coords = points.map((point) => ({
+    x: 2 + ((point.age - start.age) / ageSpan) * (width - 4),
+    y: height - 4 - ((point.balance - min) / span) * (height - 8),
+  }));
+  const path = coords
+    .map(
+      (point, index) =>
+        `${index ? 'L' : 'M'}${point.x.toFixed(1)},${point.y.toFixed(1)}`,
+    )
+    .join(' ');
+  const zeroY = height - 4 - ((0 - min) / span) * (height - 8);
+  const scaleSummary =
+    language === 'ja'
+      ? `${fmt.format(start.age)}歳から${fmt.format(end.age)}歳まで`
+      : `Age ${fmt.format(start.age)} to ${fmt.format(end.age)}`;
+  return `<span class="mm-dashboard__chart" aria-label="${escape(`${language === 'ja' ? '資産推移' : 'Asset trajectory'}: ${scaleSummary}`)}">
+    <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><line class="mm-dashboard__zero" x1="0" x2="${width}" y1="${zeroY.toFixed(1)}" y2="${zeroY.toFixed(1)}"/><path class="mm-dashboard__line" d="${path}"/><circle class="mm-dashboard__dot" cx="${coords[coords.length - 1]!.x.toFixed(1)}" cy="${coords[coords.length - 1]!.y.toFixed(1)}" r="3"/></svg>
+    <span class="mm-dashboard__axis"><span>${escape(language === 'ja' ? `${fmt.format(start.age)}歳` : `Age ${fmt.format(start.age)}`)}</span><span>${escape(language === 'ja' ? `${fmt.format(end.age)}歳` : `Age ${fmt.format(end.age)}`)}</span></span>
+  </span>`;
+}
+
 export function lovedProjectionMarkup(
   p: ReturnType<typeof calculateProjection> | null,
   c: Copy,
@@ -40,6 +157,7 @@ export function lovedProjectionMarkup(
     })
     .join('')}</section>`;
 }
+
 export function financeResult(
   finance: NonNullable<ReturnType<typeof calculateProjection>['finance']>,
   alternative: NonNullable<
@@ -82,6 +200,7 @@ export function financeResult(
     <details data-key="trajectory"><summary>${escape(c.trajectory)}</summary><div class="mm-table-wrap"><table><thead><tr><th>${escape(c.age)}</th><th>${escape(alternative ? c.baseline : c.balanceHeader)} (${escape(currency)})</th>${alternative ? `<th>${escape(c.withInheritance)} (${escape(currency)})</th>` : ''}</tr></thead><tbody>${rows}</tbody></table></div></details>
   </section>`;
 }
+
 export function escape(value: string): string {
   return value.replace(
     /[&<>"']/g,

@@ -1,0 +1,83 @@
+.mm-finance-dialog__footer .mm-finance-dialog__close {
+  width: auto;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: #f4f2eb;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+#settings .mm-people-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+#settings .mm-people-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#settings .mm-people-toolbar .mm-loved-one-add,
+#settings .mm-people-toolbar label {
+  margin: 0;
+}
+
+#settings .mm-people-toolbar select {
+  max-width: 7rem;
+  min-height: 2.6rem;
+  font: inherit;
+}
+
+#settings .mm-loved-row {
+  padding: 0.55rem 0 0;
+  border: 0;
+}
+
+#settings .mm-loved-row__inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.45rem 0.55rem;
+}
+
+#settings .mm-loved-row__inputs label {
+  min-width: 0;
+  margin: 0;
+}
+
+#settings .mm-loved-frequency {
+  grid-column: 1 / -1;
+}
+
+#settings .mm-loved-row .mm-age-field {
+  margin: 0.5rem 0;
+}
+
+#settings .mm-loved-row__actions {
+  display: flex;
+  gap: 0.4rem;
+  align-items: flex-start;
+}
+
+#settings .mm-loved-row__actions .mm-person-advanced {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 !important;
+}
+
+#settings .mm-loved-row__actions summary {
+  min-height: 2.6rem;
+  padding-block: 0.45rem;
+  font-size: 0.84rem;
+}
+
+#settings .mm-finance-dialog__body {
+  padding-bottom: 0.5rem;
+}
