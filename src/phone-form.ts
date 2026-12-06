@@ -13,11 +13,13 @@ import type { Copy } from './phone-copy';
 import { DEFAULT_STARTING_AGE, type Language } from './settings';
 import type { Draft, DraftBand } from './phone-draft';
 
+export type ReturnChoice = '0' | '2' | '4' | 'custom' | null;
+
 export function financeFormMarkup(
   draft: Draft,
   c: Copy,
   language: Language,
-  returnChoice: '0' | '2' | '4' | 'custom' | null,
+  returnChoice: ReturnChoice,
   financePreview: string,
   returnReview: boolean,
   open: Set<string>,
@@ -105,7 +107,7 @@ export function financeFormMarkup(
   ].join('');
 
   return [
-    `<section class="mm-money"><h2>${c.money}</h2>`,
+    `<section class="mm-money" id="money"><h2>${c.money}</h2>`,
     returnReview ? `<p class="mm-note">${escape(c.returnReview)}</p>` : '',
     `<div class="mm-finance-basics">`,
     amountField(
@@ -195,13 +197,44 @@ function amountField(name: string, label: string, value: string) {
   return `<label>${escape(label)}<input data-amount name="${name}" type="text" inputmode="numeric" autocomplete="off" value="${escape(formatAmountDraft(value))}"></label>`;
 }
 
+export function updateReturnPreset(
+  root: ParentNode,
+  choice: ReturnChoice,
+  customValue?: string,
+): void {
+  root
+    .querySelectorAll<HTMLButtonElement>('[data-return]')
+    .forEach((button) => {
+      const selected = button.dataset.return === choice;
+      button.classList.toggle('selected', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+
+  const custom = root.querySelector<HTMLInputElement>('[data-return-custom]');
+  const hidden = root.querySelector<HTMLInputElement>('[data-return-hidden]');
+  if (!custom || !hidden) return;
+
+  const isCustom = choice === 'custom';
+  if (customValue !== undefined) custom.value = customValue;
+  custom.disabled = !isCustom;
+  if (isCustom) hidden.removeAttribute('name');
+  else custom.removeAttribute('name');
+  if (isCustom) custom.name = 'returnPct';
+  else hidden.name = 'returnPct';
+  custom.closest('label')?.toggleAttribute('hidden', !isCustom);
+  custom.setAttribute('aria-hidden', String(!isCustom));
+  hidden.disabled = isCustom;
+  hidden.value = isCustom ? '' : (choice ?? '');
+}
+
 function returnPicker(
-  choice: '0' | '2' | '4' | 'custom' | null,
+  choice: ReturnChoice,
   value: string,
   label: string,
   language: Language,
 ) {
-  return `<fieldset class="mm-return"><legend>${escape(label)}</legend><div class="mm-return-options" role="group" aria-label="${escape(label)}">${(['0', '2', '4', 'custom'] as const).map((v) => `<button type="button" data-return="${v}" aria-pressed="${choice === v}" class="${choice === v ? 'selected' : ''}">${v === 'custom' ? (language === 'ja' ? '手入力' : 'Custom') : `${v}%`}</button>`).join('')}</div>${choice === 'custom' ? numberField('returnPct', language === 'ja' ? '税引後リターン（%）' : 'After-tax return (%)', value, String(MIN_FINANCE_RATE_PCT), String(MAX_FINANCE_RATE_PCT)) : `<input type="hidden" name="returnPct" value="${choice ?? ''}">`}</fieldset>`;
+  const custom = choice === 'custom';
+  return `<fieldset class="mm-return"><legend>${escape(label)}</legend><div class="mm-return-options" role="group" aria-label="${escape(label)}">${(['0', '2', '4', 'custom'] as const).map((v) => `<button type="button" data-return="${v}" aria-pressed="${choice === v}" class="${choice === v ? 'selected' : ''}">${v === 'custom' ? (language === 'ja' ? '手入力' : 'Custom') : `${v}%`}</button>`).join('')}</div><label${custom ? '' : ' hidden'}>${escape(language === 'ja' ? '税引後リターン（%）' : 'After-tax return (%)')}<input data-return-custom${custom ? ' name="returnPct"' : ''} type="number" inputmode="decimal" min="${MIN_FINANCE_RATE_PCT}" max="${MAX_FINANCE_RATE_PCT}" step="any" value="${escape(value)}"${custom ? '' : ' disabled'} aria-hidden="${!custom}"></label><input data-return-hidden type="hidden"${custom ? '' : ' name="returnPct"'} value="${custom ? '' : (choice ?? '')}"${custom ? ' disabled' : ''}></fieldset>`;
 }
 
 function debtFields(

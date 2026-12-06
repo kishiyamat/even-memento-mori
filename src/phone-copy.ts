@@ -48,8 +48,9 @@ export type Copy = {
   periodEnded: string;
   currentAssets: string;
   ageSummary: string;
-  provisionalAge: string;
-  startingAge: string;
+  birthDate: string;
+  assumedBirthDate: string;
+  invalidBirthDate: string;
   otherIncome: string;
   otherIncomeHint: string;
   pension: string;
@@ -171,8 +172,10 @@ export const copy: Record<Language, Copy> = {
     periodEnded: '試算期間終了',
     currentAssets: '現在の資産',
     ageSummary: '歳',
-    provisionalAge: '初期値は仮の年齢です。ご自身の年齢に変更してください。',
-    startingAge: '年齢',
+    birthDate: '生年月日',
+    assumedBirthDate:
+      '初期値は40歳相当の仮の生年月日です。ご自身の生年月日に変更できます。',
+    invalidBirthDate: '今日以前の有効な生年月日を入力してください。',
     otherIncome: '年金などの収入（任意）',
     otherIncomeHint: 'ここには家賃収入などを入力し、年金は下の欄に入力します。',
     pension: '公的年金の目安',
@@ -317,9 +320,10 @@ export const copy: Record<Language, Copy> = {
     periodEnded: 'Projection period ended',
     currentAssets: 'Current assets',
     ageSummary: ' years old',
-    provisionalAge:
-      'The starting age is a provisional default. Change it to your age.',
-    startingAge: 'Your age',
+    birthDate: 'Date of birth',
+    assumedBirthDate:
+      'The default date represents age 40. You can enter your date of birth.',
+    invalidBirthDate: 'Enter a valid date of birth on or before today.',
     otherIncome: 'Pension and other income (optional)',
     otherIncomeHint:
       'If this includes the pension amount below, it may be counted twice.',

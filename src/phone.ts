@@ -27,7 +27,12 @@ import { parseAmountDraft } from './amount';
 import { attachAmountMasks } from './amount-mask';
 import { copy, type Copy } from './phone-copy';
 import { financePreviewMarkup } from './phone-finance-preview';
-import { ageField, financeFormMarkup, numberField } from './phone-form';
+import {
+  ageField,
+  financeFormMarkup,
+  numberField,
+  updateReturnPreset,
+} from './phone-form';
 import {
   cardsMarkup,
   lovedProjectionMarkup,
@@ -96,12 +101,13 @@ export function mountPhone(
   },
 ): void {
   let language = options.settings?.language ?? options.language;
-  const initialAge = options.settings
-    ? ageFromBirthDate(options.settings.birthDate, options.today())
-    : null;
+  let birthDateDraft =
+    options.settings?.birthDate ??
+    birthDateForAge(DEFAULT_STARTING_AGE, options.today()) ??
+    '';
+  let showBirthDateAssumption = !options.settings;
   const saved = { current: options.settings };
   const draft: Draft = {
-    age: String(initialAge ?? DEFAULT_STARTING_AGE),
     peopleFrequency: options.settings
       ? (getPeopleFrequency(options.settings) ?? '')
       : '',
@@ -206,6 +212,7 @@ export function mountPhone(
   };
   let busy = false,
     message = '';
+  let birthDateInvalid = false;
   let pointerActivation = false;
   let previewUpdatePending = false;
   let returnChoice: '0' | '2' | '4' | 'custom' | null =
@@ -236,13 +243,12 @@ export function mountPhone(
         : 'JPY';
     const peopleCount = saved.current?.lovedOnes?.length ?? 0;
     const cards = cardsMarkup(p, fmt, c, language, currency, peopleCount);
-    const existingAge = saved.current
-      ? ageFromBirthDate(saved.current.birthDate, options.today())
-      : null;
-    const profileSummary = `${existingAge === null ? draft.age : existingAge}${c.ageSummary}`;
-    const referenceAge = nullable(draft.age) ?? DEFAULT_STARTING_AGE;
+    const profileAge = ageFromBirthDate(birthDateDraft, options.today());
+    const profileSummary =
+      profileAge === null ? '' : `${profileAge}${c.ageSummary}`;
+    const referenceAge = profileAge ?? DEFAULT_STARTING_AGE;
     const financePreview = previewMarkup();
-    root.innerHTML = `<main class="mm-phone"><header><h1>${c.title}</h1><label class="mm-language"><span class="sr-only">${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label></header>${cards}${lovedProjectionMarkup(p, c, language, fmt, peopleCount)}${p?.finance ? financeResult(p.finance, p.financeWithInheritance, language, c, currency) : ''}<form novalidate><details data-key="profile" ${open.has('profile') ? 'open' : ''}><summary>${c.profile}<small>${escape(profileSummary)}</small></summary><section class="mm-profile-fields">${ageField('age', c.startingAge, draft.age, false, language)}<p class="mm-note">${escape(c.provisionalAge)}</p></section></details><details data-key="people" ${open.has('people') ? 'open' : ''}><summary>${c.people}</summary><fieldset class="mm-people-fieldset"><button type="button" class="mm-loved-one-add">＋ ${escape(c.addLovedOne)}</button>${draft.lovedOnes.length === 0 && saved.current && getPeopleFrequency(saved.current) !== null ? `<div class="mm-legacy-frequency">${peopleFrequencyField(draft.peopleFrequency, c)}<p class="mm-note">${escape(c.peopleFrequencyHint)}</p>${!('peopleFrequency' in saved.current) && saved.current.peopleHoursPerWeek != null && saved.current.peopleHoursPerWeek > 0 ? `<p class="mm-note">${escape(c.legacyFrequencyHint)}</p>` : ''}</div>` : ''}<div class="mm-loved-ones">${draft.lovedOnes.map((person, i) => lovedOneFields(person, i, c, language, open)).join('')}</div></fieldset></details><details data-key="time" ${open.has('time') ? 'open' : ''}><summary>${c.time}</summary><fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${ageField('workEndAge', c.endAge, draft.workEndAge, true, language)}</fieldset></details>${financeFormMarkup(draft, c, language, returnChoice, financePreview, Boolean(saved.current?.financeRequiresReturnReview), open)}<button class="mm-save" type="submit" ${busy ? 'disabled' : ''}>${c.save}</button><p role="status" aria-live="polite" class="mm-message">${escape(message)}</p></form><details class="mm-method"><summary>${c.details}</summary><p>${escape(c.provisionalAge)} ${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力値からの概算です。資産は税引後リターンを入力し、現在価値で試算します。' : 'Time values are estimates from your inputs. Asset estimates use your after-tax return and today’s money.'}</p></details></main>`;
+    root.innerHTML = `<main class="mm-phone"><header><h1>${c.title}</h1><label class="mm-language"><span class="sr-only">${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label></header>${cards}${lovedProjectionMarkup(p, c, language, fmt, peopleCount)}${p?.finance ? financeResult(p.finance, p.financeWithInheritance, language, c, currency) : ''}<form novalidate><details data-key="profile" ${open.has('profile') ? 'open' : ''}><summary>${c.profile}<small data-profile-age>${escape(profileSummary)}</small></summary><section class="mm-profile-fields"><label for="birthDate"><span>${escape(c.birthDate)}</span><input id="birthDate" name="birthDate" type="date" value="${escape(birthDateDraft)}" max="${escape(options.today())}" aria-describedby="${showBirthDateAssumption ? 'birthDate-note ' : ''}birthDate-error" ${birthDateInvalid ? 'aria-invalid="true"' : ''}></label><span id="birthDate-error" class="mm-field-error">${birthDateInvalid ? escape(c.invalidBirthDate) : ''}</span>${showBirthDateAssumption ? `<p id="birthDate-note" class="mm-note">${escape(c.assumedBirthDate)}</p>` : ''}</section></details><details data-key="people" ${open.has('people') ? 'open' : ''}><summary>${c.people}</summary><fieldset class="mm-people-fieldset"><button type="button" class="mm-loved-one-add">＋ ${escape(c.addLovedOne)}</button>${draft.lovedOnes.length === 0 && saved.current && getPeopleFrequency(saved.current) !== null ? `<div class="mm-legacy-frequency">${peopleFrequencyField(draft.peopleFrequency, c)}<p class="mm-note">${escape(c.peopleFrequencyHint)}</p>${!('peopleFrequency' in saved.current) && saved.current.peopleHoursPerWeek != null && saved.current.peopleHoursPerWeek > 0 ? `<p class="mm-note">${escape(c.legacyFrequencyHint)}</p>` : ''}</div>` : ''}<div class="mm-loved-ones">${draft.lovedOnes.map((person, i) => lovedOneFields(person, i, c, language, open)).join('')}</div></fieldset></details><details data-key="time" ${open.has('time') ? 'open' : ''}><summary>${c.time}</summary><fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${ageField('workEndAge', c.endAge, draft.workEndAge, true, language)}</fieldset></details>${financeFormMarkup(draft, c, language, returnChoice, financePreview, Boolean(saved.current?.financeRequiresReturnReview), open)}<button class="mm-save" type="submit" ${busy ? 'disabled' : ''}>${c.save}</button><p role="status" aria-live="polite" class="mm-message">${escape(message)}</p></form><details class="mm-method"><summary>${c.details}</summary><p>${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力値からの概算です。資産は税引後リターンを入力し、現在価値で試算します。' : 'Time values are estimates from your inputs. Asset estimates use your after-tax return and today’s money.'}</p></details></main>`;
     if (restoreScroll) window.scrollTo(0, scrollTop);
     if (busy)
       root
@@ -258,6 +264,26 @@ export function mountPhone(
         ),
       );
     const form = root.querySelector('form')!;
+    const syncBirthDateDisplay = (dateInput: HTMLInputElement) => {
+      birthDateDraft = dateInput.value;
+      const age = ageFromBirthDate(birthDateDraft, options.today());
+      const profileSummary =
+        root.querySelector<HTMLElement>('[data-profile-age]');
+      if (profileSummary)
+        profileSummary.textContent =
+          age === null ? '' : `${age}${t().ageSummary}`;
+      if (birthDateInvalid) {
+        birthDateInvalid = false;
+        dateInput.removeAttribute('aria-invalid');
+        const error = root.querySelector<HTMLElement>('#birthDate-error');
+        if (error) error.textContent = '';
+      }
+      if (showBirthDateAssumption && dateInput.value) {
+        showBirthDateAssumption = false;
+        root.querySelector('#birthDate-note')?.remove();
+        dateInput.setAttribute('aria-describedby', 'birthDate-error');
+      }
+    };
     destroyAmountMasks = attachAmountMasks(
       form.querySelectorAll<HTMLInputElement>('[data-amount]'),
       () => collect(form),
@@ -297,12 +323,6 @@ export function mountPhone(
       }
       updateAgeValue(slider, hidden.value);
       collect(form);
-      if (field === 'age') {
-        const summary = root.querySelector<HTMLElement>(
-          '[data-key="profile"] summary small',
-        );
-        if (summary) summary.textContent = `${hidden.value}${t().ageSummary}`;
-      }
       refreshPreviewWhenSafe();
       if (clear) {
         slider.value = String(referenceAge);
@@ -311,6 +331,10 @@ export function mountPhone(
       updateLovedOneAgeDependents(form, field, hidden.value);
     });
     form.addEventListener('input', (event) => {
+      const dateInput = (event.target as HTMLElement).closest<HTMLInputElement>(
+        '[name="birthDate"]',
+      );
+      if (dateInput) syncBirthDateDisplay(dateInput);
       const slider = (event.target as HTMLElement).closest<HTMLInputElement>(
         '[data-age-field]',
       );
@@ -321,12 +345,6 @@ export function mountPhone(
         if (!hidden) return;
         hidden.value = slider.value;
         updateAgeValue(slider, hidden.value);
-        if (slider.dataset.ageField === 'age') {
-          const summary = root.querySelector<HTMLElement>(
-            '[data-key="profile"] summary small',
-          );
-          if (summary) summary.textContent = `${slider.value}${t().ageSummary}`;
-        }
       }
       if (!slider) {
         collect(form);
@@ -335,6 +353,10 @@ export function mountPhone(
       }
     });
     form.addEventListener('change', (event) => {
+      const dateInput = (event.target as HTMLElement).closest<HTMLInputElement>(
+        '[name="birthDate"]',
+      );
+      if (dateInput) syncBirthDateDisplay(dateInput);
       const slider = (event.target as HTMLElement).closest<HTMLInputElement>(
         '[data-age-field]',
       );
@@ -390,8 +412,8 @@ export function mountPhone(
           collect(form);
           returnChoice = button.dataset.return as '0' | '2' | '4' | 'custom';
           if (returnChoice !== 'custom') draft.returnPct = returnChoice;
-          render();
-          root.querySelector<HTMLInputElement>('[name="returnPct"]')?.focus();
+          updateReturnPreset(form, returnChoice, draft.returnPct);
+          refreshPreviewWhenSafe();
         }),
       );
     form.addEventListener('change', (event) => {
@@ -417,7 +439,7 @@ export function mountPhone(
         event.target instanceof HTMLSelectElement &&
         event.target.name === 'currency'
       )
-        render();
+        render(true);
     });
     root
       .querySelector<HTMLSelectElement>('[name=language]')!
@@ -489,11 +511,10 @@ export function mountPhone(
     });
     root.querySelector('.mm-add')?.addEventListener('click', () => {
       collect(form);
-      const draftAge = nullable(draft.age);
       const currentAge = Math.floor(
-        draftAge !== null && Number.isFinite(draftAge)
-          ? draftAge
-          : (summary()?.currentAge ?? 0),
+        ageFromBirthDate(birthDateDraft, options.today()) ??
+          summary()?.currentAge ??
+          0,
       );
       const currentBandAge =
         draft.workEndAge.trim() && Number(draft.workEndAge) > currentAge
@@ -537,7 +558,7 @@ export function mountPhone(
   }
   function collect(form: HTMLFormElement) {
     const d = new FormData(form);
-    draft.age = String(d.get('age') ?? '');
+    birthDateDraft = String(d.get('birthDate') ?? birthDateDraft);
     const sharedFrequency = d.get('peopleFrequency');
     if (sharedFrequency !== null)
       draft.peopleFrequency = String(sharedFrequency);
@@ -610,6 +631,7 @@ export function mountPhone(
       financeIssue,
     } = parsed;
     const birthDate = resolvedBirthDate();
+    birthDateInvalid = !birthDate || !isBirthDate(birthDate, options.today());
     const next =
       financeComplete && birthDate && isCurrencyCode(draft.currency)
         ? validateSettings(
@@ -634,19 +656,21 @@ export function mountPhone(
     if (!next || invalidPersonField || wageNeedsEndAge) {
       const invalidParent = invalidSpendingRow >= 0;
       const invalidInheritance = inheritance === null;
-      message = wageNeedsEndAge
-        ? t().workEndRequired
-        : invalidPersonField
-          ? t().personValidation
-          : invalidDebtRow >= 0
-            ? t().invalidDebt
-            : invalidParent
-              ? t().invalidSpending
-              : invalidInheritance
-                ? t().invalidInheritanceEvent
-                : financeIssue
-                  ? financeIssueMessage(financeIssue, language)
-                  : t().invalid;
+      message = birthDateInvalid
+        ? t().invalidBirthDate
+        : wageNeedsEndAge
+          ? t().workEndRequired
+          : invalidPersonField
+            ? t().personValidation
+            : invalidDebtRow >= 0
+              ? t().invalidDebt
+              : invalidParent
+                ? t().invalidSpending
+                : invalidInheritance
+                  ? t().invalidInheritanceEvent
+                  : financeIssue
+                    ? financeIssueMessage(financeIssue, language)
+                    : t().invalid;
       const section = wageNeedsEndAge
         ? 'time'
         : invalidPersonField
@@ -741,7 +765,7 @@ export function mountPhone(
       } else if (section === 'finance' && financeIssue === 'bands') {
         target = invalidBandField(draft.bands);
       } else if (section === 'profile') {
-        target = root.querySelector<HTMLInputElement>('[data-age-field="age"]');
+        target = root.querySelector<HTMLInputElement>('[name="birthDate"]');
       } else if (section === 'time') {
         const field = invalidTimeField(draft);
         target =
@@ -864,15 +888,7 @@ export function mountPhone(
     else refreshFinancePreview();
   }
   function resolvedBirthDate(): string | null {
-    if (draft.age.trim() === '') return null;
-    const age = Number(draft.age);
-    if (!Number.isInteger(age) || age < 0 || age > MAX_PROJECTION_AGE)
-      return null;
-    return saved.current &&
-      (age === initialAge ||
-        ageFromBirthDate(saved.current.birthDate, options.today()) === age)
-      ? saved.current.birthDate
-      : birthDateForAge(age, options.today());
+    return birthDateDraft.trim() ? birthDateDraft : null;
   }
   function refresh() {
     const p = summary();

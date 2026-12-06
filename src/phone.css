@@ -79,6 +79,10 @@ body {
   border-radius: 0.85rem;
   background: var(--paper);
 }
+.mm-card-link {
+  color: inherit;
+  text-decoration: none;
+}
 .mm-card span {
   color: #53544d;
   font-size: 0.85rem;
@@ -179,6 +183,9 @@ body {
   color: #575850;
   font-size: 0.86rem;
 }
+.mm-phone form label[hidden] {
+  display: none;
+}
 .mm-phone input:not([type='checkbox']) {
   width: 100%;
   min-width: 0;
@@ -204,8 +211,11 @@ body {
 .mm-profile-fields {
   padding: 0 0.85rem 0.6rem;
 }
-.mm-phone form .mm-profile-fields .mm-age-field {
-  margin: 0;
+.mm-profile-fields .mm-field-error:not(:empty) {
+  display: block;
+  margin: 0.35rem 0.85rem;
+  color: #8a3f35;
+  font-size: 0.8rem;
 }
 .mm-profile-fields .mm-note {
   margin: 0.65rem 0 0;
@@ -332,6 +342,7 @@ body {
 }
 .mm-money {
   margin: 0.65rem 0;
+  scroll-margin-block-start: 0.75rem;
   padding: 0.2rem 0 0.7rem;
   border: 1px solid var(--line);
   border-radius: 0.8rem;

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { parseDraft, type Draft } from './phone-draft';
 
 const draft = (): Draft => ({
-  age: '40',
   peopleFrequency: '',
   workHours: '',
   workEndAge: '',

@@ -30,7 +30,6 @@ export type DraftBand = {
   annualOutflow: string;
 };
 export type Draft = {
-  age: string;
   peopleFrequency: string;
   workHours: string;
   workEndAge: string;
