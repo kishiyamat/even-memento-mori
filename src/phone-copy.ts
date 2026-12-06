@@ -11,6 +11,12 @@ export type Copy = {
   work: string;
   money: string;
   endAge: string;
+  workProjects: string;
+  project: string;
+  workProjectInvalid: string;
+  monthsUnit: string;
+  yearsUnit: string;
+  durationUnit: string;
   workScenarioHint: string;
   birth: string;
   profile: string;
@@ -46,6 +52,17 @@ export type Copy = {
   eventRateExample: string;
   invalidEventRate: string;
   projectionMethodHint: string;
+  leisureAdd: string;
+  ratePresetUnset: string;
+  ratePresetEveryTwoYears: string;
+  ratePresetYearly: string;
+  ratePresetSemiannual: string;
+  ratePresetMonthly: string;
+  ratePresetWeekly: string;
+  ratePresetDaily: string;
+  ratePresetNone: string;
+  ratePresetCustom: string;
+  customRateEmpty: string;
   annual: string;
   optional: string;
   periodEnded: string;
@@ -128,8 +145,14 @@ export const copy: Record<Language, Copy> = {
     work: '仕事',
     money: 'お金',
     endAge: '仕事を終える年齢',
+    workProjects: '計画の長さを設定',
+    project: '計画',
+    workProjectInvalid: '各計画は1〜1200か月の整数で入力してください。',
+    monthsUnit: 'か月',
+    yearsUnit: '年',
+    durationUnit: '期間の単位',
     workScenarioHint:
-      '退職までに、1年・5年・10年がかりの計画を何件完了できるか、長さごとに試算します。',
+      '退職までに完了できそうな件数を、設定した長さごとに概算します。',
     birth: '生年月日',
     profile: 'あなた',
     time: '時間の設定',
@@ -167,6 +190,18 @@ export const copy: Record<Language, Copy> = {
     invalidEventRate: '回数は0〜365の数値で入力してください。',
     projectionMethodHint:
       '大切な人との予定回数と仕事の継続期間から、今後の見込みを試算します。',
+    leisureAdd: 'レジャーを追加',
+    ratePresetUnset: '未設定',
+    ratePresetEveryTwoYears: '2年に1回',
+    ratePresetYearly: '年1回',
+    ratePresetSemiannual: '半年に1回',
+    ratePresetMonthly: '月1回',
+    ratePresetWeekly: '週1回',
+    ratePresetDaily: '毎日',
+    ratePresetNone: '予定なし',
+    ratePresetCustom: 'カスタム',
+    customRateEmpty:
+      'カスタムを選んだ場合は回数を入力するか、未設定を選んでください。',
     annual: '年',
     optional: '任意',
     periodEnded: '試算期間終了',
@@ -273,8 +308,15 @@ export const copy: Record<Language, Copy> = {
     work: 'Work',
     money: 'Money',
     endAge: 'Age to finish work',
+    workProjects: 'Set project durations',
+    project: 'Project',
+    workProjectInvalid:
+      'Enter a whole number of 1 to 1,200 months for each project.',
+    monthsUnit: 'months',
+    yearsUnit: 'years',
+    durationUnit: 'Duration unit',
     workScenarioHint:
-      'See how many one-, five-, or ten-year projects fit before retirement, working on one at a time.',
+      'Estimate how many projects of each duration could fit before retirement.',
     birth: 'Date of birth',
     profile: 'Profile',
     time: 'Time settings',
@@ -312,6 +354,17 @@ export const copy: Record<Language, Copy> = {
     invalidEventRate: 'Enter a number from 0 to 365 events per year.',
     projectionMethodHint:
       'Projects future plans together and work duration from the inputs.',
+    leisureAdd: 'Add leisure',
+    ratePresetUnset: 'Not set',
+    ratePresetEveryTwoYears: 'Every 2 years',
+    ratePresetYearly: 'Yearly',
+    ratePresetSemiannual: 'Every 6 months',
+    ratePresetMonthly: 'Monthly',
+    ratePresetWeekly: 'Weekly',
+    ratePresetDaily: 'Daily',
+    ratePresetNone: 'No plans',
+    ratePresetCustom: 'Custom',
+    customRateEmpty: 'Enter an annual rate or choose Not set.',
     annual: 'yr',
     optional: 'Optional',
     periodEnded: 'Projection period ended',

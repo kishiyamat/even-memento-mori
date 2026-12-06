@@ -179,6 +179,101 @@ describe('createGlasses', () => {
     }
   });
 
+  it('uses the configured project durations in scenario order', async () => {
+    const { bridge, emit } = bridgeFixture();
+    const refresh = await createGlasses(bridge, {
+      getSettings: () => profile({ workProjectMonths: [6, 18, 48] }),
+      getLanguage: () => 'en',
+      today: () => '2026-12-05',
+    });
+
+    emit({
+      sysEvent: new Sys_ItemEvent({
+        eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
+      }),
+    });
+    await refresh.refresh();
+    const lines = latestText(bridge).split('\n\n')[1].split('\n');
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toMatch(/^6 months · \d+ projects$/);
+    expect(lines[1]).toMatch(/^18 months · \d+ projects$/);
+    expect(lines[2]).toMatch(/^4 years · \d+ projects$/);
+
+    const japaneseFixture = bridgeFixture();
+    const japaneseRefresh = await createGlasses(japaneseFixture.bridge, {
+      getSettings: () =>
+        profile({ language: 'ja', workProjectMonths: [6, 18, 48] }),
+      getLanguage: () => 'ja',
+      today: () => '2026-12-05',
+    });
+    japaneseFixture.emit({
+      sysEvent: new Sys_ItemEvent({
+        eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
+      }),
+    });
+    await japaneseRefresh.refresh();
+    const japaneseLines = latestText(japaneseFixture.bridge)
+      .split('\n\n')[1]
+      .split('\n');
+    expect(japaneseLines[0]).toMatch(/^6か月 \d+件$/);
+    expect(japaneseLines[1]).toMatch(/^18か月 \d+件$/);
+    expect(japaneseLines[2]).toMatch(/^4年 \d+件$/);
+  });
+
+  it('paginates configured leisure counts at three lines per person page', async () => {
+    const { bridge, emit } = bridgeFixture();
+    const refresh = await createGlasses(bridge, {
+      getSettings: () =>
+        profile({
+          lovedOnes: [
+            {
+              initials: 'TX',
+              relationship: 'friend',
+              age: 30,
+              ageDate: '2026-01-01',
+              tripsPerYear: 0,
+              leisurePerYear: {
+                movies: 0,
+                concerts: 1,
+                outings: 2,
+                sports: 3,
+              },
+            },
+          ],
+        }),
+      getLanguage: () => 'en',
+      today: () => '2026-12-05',
+    });
+
+    const firstPage = startupText(bridge);
+    expect(firstPage).toContain('TX · Friend 1/2');
+    expect(firstPage).toContain('Trips 0');
+    expect(firstPage).toContain('Movies 0');
+    expect(firstPage).toContain('Concerts ');
+    expect(firstPage).not.toContain('Meals Not set');
+    expect(firstPage.split('\n\n')[1].split('\n')).toHaveLength(3);
+
+    emit({
+      sysEvent: new Sys_ItemEvent({
+        eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
+      }),
+    });
+    await refresh.refresh();
+    const secondPage = latestText(bridge);
+    expect(secondPage).toContain('TX · Friend 2/2');
+    expect(secondPage).toContain('Outings ');
+    expect(secondPage).toContain('Sports ');
+    expect(secondPage.split('\n\n')[1].split('\n')).toHaveLength(2);
+
+    emit({
+      sysEvent: new Sys_ItemEvent({
+        eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
+      }),
+    });
+    await refresh.refresh();
+    expect(latestText(bridge)).toContain('WORK');
+  });
+
   it('shows the selected currency consistently on the finance page', async () => {
     const { bridge, emit } = bridgeFixture();
     const refresh = await createGlasses(bridge, {
@@ -240,7 +335,7 @@ describe('createGlasses', () => {
     expect(startupText(bridge)).not.toContain('0');
   });
 
-  it('distinguishes unconfigured projects and finance from negative projected assets', async () => {
+  it('distinguishes unset project counts and finance from negative projected assets', async () => {
     const { bridge, emit } = bridgeFixture();
     const refresh = await createGlasses(bridge, {
       getSettings: () =>
@@ -260,6 +355,7 @@ describe('createGlasses', () => {
     });
     await refresh.refresh();
     expect(latestText(bridge)).toContain('Set up in phone app');
+    expect(latestText(bridge)).not.toContain('Not set');
     expect(latestText(bridge)).not.toContain('hours');
 
     emit({

@@ -2,13 +2,13 @@
 
 Memento Moriは、『DIE WITH ZERO』を着想源に、大切な人との経験、仕事で取り組める目標、お金を同じ時間軸で考えるEven G2向けアプリです。スマートフォンのホームとG2で3つの試算を確認できます。入力と保存はスマートフォンの「設定」と「お金」のダイアログで行います。
 
-「大切な人を追加」からイニシャル・年齢・関係と、旅行・食事それぞれの年あたりの回数を入力すると、その人とこれからできる回数を見積もれます。たとえば、2年に1回の旅行は `0.5`、月1回の食事は `12` と入力します。寿命の平均とばらつきは生命表から初期設定し、調整できます。 [計算と出典](docs/design.md#大切な人ごとの試算)
+「大切な人を追加」からイニシャル・年齢・関係と、旅行・食事の頻度を選ぶと、その人とこれからできる回数を見積もれます。映画、コンサート、お出かけ、スポーツも人ごとに追加できます。たとえば「2年に1回の旅行」「月1回の食事」のように選べます。寿命の平均とばらつきは生命表から初期設定し、調整できます。 [計算と出典](docs/design.md#大切な人ごとの試算)
 
-「仕事」では、退職までに1年・5年・10年がかりのプロジェクトを何件完了できるか、それぞれ独立して試算します。たとえば残りが23年なら、1年の目標が23件、5年のプロジェクトが4件、10年のプロジェクトが2件です。
+「仕事」では、3つの長さで退職までに完了できる件数を概算します。初期値は1年・5年・10年で、月または年単位で変更できます。たとえば残りが23年なら、初期値での概算はそれぞれ23件・4件・2件です。
 
 期間の基準は日本の出生時平均寿命84.13歳です。2024年の男女計の値を全員に共通で使います。自分の年齢は「あなた」のホイールで選べます。初回は40歳です。正確な生年月日は詳細設定で入力できます。お金は、現在の資産総額、税引後の期待年率、年間インフレ率、年間の手取り給与と支出から試算します。国・地域に応じた通貨を初期表示し、設定で変更できます。試算額は選んだ通貨の現在価値で表示します。 [日本版死亡データベース](https://www.ipss.go.jp/p-toukei/jmd/00/STATS/E0per.txt)
 
-Memento Mori estimates how many trips and meals you could share with each loved one, and how many one-, five-, or ten-year projects you could finish before retirement. Set a separate annual rate for trips and meals. Enter `0.5` for a trip every two years or `12` for a monthly meal. Each work estimate assumes projects of the same length are completed one at a time. The phone and glasses support English and Japanese. The planning horizon uses Japan’s 2024 life expectancy at birth for both sexes. To estimate future balances, enter your assets, expected annual after-tax return, annual inflation, plus your annual after-tax pay and spending. The app starts with the currency for your device’s country or region and shows balances in today’s value in the currency you choose.
+Memento Mori estimates how many activities you could share with each loved one and how many projects could fit before retirement. Choose a frequency for trips and meals, and add activities such as movies or concerts. Project durations default to one, five, and ten years and can be changed in months or years. Each estimate assumes projects of that length are completed one at a time. The phone and glasses support English and Japanese. The planning horizon uses Japan’s 2024 life expectancy at birth for both sexes. To estimate future balances, enter your assets, expected annual after-tax return, annual inflation, plus your annual after-tax pay and spending. The app starts with the currency for your device’s country or region and shows balances in today’s value in the currency you choose.
 
 「お金」では、現在の金融資産、年間支出、税引後リターンをもとに概算と資産推移を表示します。手取り給与は必要に応じて入力できます。「お金」のダイアログで基本・試算・詳細を切り替えます。「詳細」から年金、ローン、単発支出、インフレ率などを項目ごとに開いて設定できます。「試算の内訳」「年ごとの試算」は保存前に確認できます。 [資産シミュレーションの調査](docs/finance-research.md)
 
@@ -50,7 +50,7 @@ npm run build
 1. G2とR1をペアリングし、Even Realitiesアプリでプロトタイプモードを開けるようにします。
 2. スマートフォンと同じLAN上のPCで `npm run dev -- --host 0.0.0.0` を実行します。
 3. `npx evenhub qr --url "http://<PCのLAN IP>:5173"` を実行し、Even HubのプロトタイプモードでQRコードを読み取ります。
-4. スマートフォンで設定を保存し、グラスで大切な人との旅行・食事の回数、仕事のプロジェクト件数、資産の試算額を確認します。R1の上下スクロールでページを送り、ダブルタップでシステム終了確認を開きます。
+4. スマートフォンで設定を保存し、グラスで大切な人とのレジャーの回数、仕事のプロジェクト件数、資産の試算額を確認します。R1の上下スクロールでページを送り、ダブルタップでシステム終了確認を開きます。
 5. 日英の視認性、設定の復元、日付変更後の表示を確認します。オフラインとiPhoneロック中の起動・操作は配布ビルドで確認します。使用バージョンと結果を記録してください。
 
 開発者ポータルのPrivate build用パッケージは `npm run pack` で `out.ehpk` に生成できます。

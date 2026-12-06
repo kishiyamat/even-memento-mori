@@ -59,6 +59,121 @@
   gap: 0.35rem 0.5rem;
 }
 
+#settings .mm-event-rates {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.4rem;
+}
+
+#settings .mm-event-rate {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+#settings .mm-event-rate > label:first-child {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.2;
+}
+
+#settings .mm-event-rate select {
+  min-width: 0;
+  min-height: 2.45rem;
+  width: 100%;
+  padding: 0.35rem;
+  font-size: 0.82rem;
+}
+
+#settings .mm-event-rate__custom {
+  display: flex !important;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0 !important;
+  color: var(--muted);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+#settings .mm-event-rate__custom[hidden] {
+  display: none !important;
+}
+
+#settings .mm-event-rate__custom input {
+  min-width: 0;
+  min-height: 2.4rem;
+  padding-inline: 0.4rem;
+  font-size: 1rem;
+}
+
+#settings .mm-leisure-settings {
+  margin: 0.15rem 0 0;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: #fff;
+}
+
+#settings .mm-leisure-settings > summary,
+#settings .mm-work-project-settings > summary {
+  min-height: 2.5rem;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.82rem;
+}
+
+#settings .mm-event-rates--leisure {
+  padding: 0.45rem;
+}
+
+#settings .mm-work-project-settings {
+  margin: 0.5rem 0 0;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: #fff;
+}
+
+#settings .mm-work-projects {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0 0.55rem 0.55rem;
+}
+
+#settings .mm-work-project {
+  display: grid;
+  grid-template-columns: minmax(3.6rem, 0.65fr) minmax(0, 1.35fr);
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+#settings .mm-work-project > label:first-child {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+#settings .mm-work-project__control {
+  display: flex;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+#settings .mm-work-project__control input {
+  flex: 1 1 auto;
+  width: 4rem;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding-inline: 0.45rem;
+}
+
+#settings .mm-work-project__control select {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 4rem;
+  min-height: 2.5rem;
+  padding: 0.3rem;
+  font-size: 0.82rem;
+}
+
 #settings .mm-loved-events label {
   display: grid;
   gap: 0.2rem;

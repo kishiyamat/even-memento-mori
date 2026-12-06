@@ -8,9 +8,20 @@ import {
   type SpendingPurpose,
   getPlannedSpending,
 } from './finance';
-import { validateSettings, type Language, type Settings } from './settings';
+import {
+  DEFAULT_WORK_PROJECT_MONTHS,
+  MAX_WORK_PROJECT_MONTHS,
+  validateSettings,
+  type Language,
+  type Settings,
+} from './settings';
 import { getLifeTableDefaults } from './life-table';
-import { LOVED_ONE_RELATIONS, MAX_EVENTS_PER_YEAR } from './loved-ones';
+import {
+  LEISURE_KINDS,
+  LOVED_ONE_RELATIONS,
+  MAX_EVENTS_PER_YEAR,
+  type LeisureKind,
+} from './loved-ones';
 import {
   ageFromBirthDate,
   birthDateForAge,
@@ -26,6 +37,7 @@ import { bindAgeWheels, setAgeWheelValue } from './age-wheel';
 import './age-wheel.css';
 import { settingsDialogMarkup } from './phone-settings-dialog';
 import { copy, type Copy } from './phone-copy';
+import { leisureLabels } from './plan-copy';
 import { financePreviewMarkup } from './phone-finance-preview';
 import {
   ageField,
@@ -48,6 +60,11 @@ import {
   parseDraft,
   nullable,
   validTimeDraft,
+  RATE_PRESETS,
+  type AnnualRateDraft,
+  type RatePreset,
+  parseWorkProjectMonths,
+  invalidWorkProjectIndex,
 } from './phone-draft';
 
 function normalizeBirthDigits(value: string): string {
@@ -115,6 +132,8 @@ export function mountPhone(
   let language = options.settings?.language ?? options.language;
   const defaultBirthDate =
     birthDateForAge(DEFAULT_STARTING_AGE, options.today()) ?? '';
+  const storedProjectMonths =
+    options.settings?.workProjectMonths ?? DEFAULT_WORK_PROJECT_MONTHS;
   let birthDateDraft = options.settings?.birthDate ?? defaultBirthDate;
   const initialBirthDate = parseDate(birthDateDraft);
   const birthDateFields: BirthDateFields = {
@@ -139,6 +158,10 @@ export function mountPhone(
       options.settings?.workEndAge == null
         ? ''
         : String(options.settings.workEndAge),
+    workProjectMonths: storedProjectMonths.map(String),
+    workProjectUnits: storedProjectMonths.map((months) =>
+      months % 12 === 0 ? 'years' : 'months',
+    ),
     annualLaborIncome:
       options.settings?.finance?.annualLaborIncome == null
         ? ''
@@ -384,7 +407,14 @@ export function mountPhone(
       ? `<details data-key="people-estimate" ${open.has('people-estimate') ? 'open' : ''}><summary>${language === 'ja' ? '大切な人との予定の試算' : 'Projected events together'}</summary>${lovedProjectionMarkup(p, c, language, fmt, peopleCount)}</details>`
       : '';
     const peopleMarkup = `<fieldset class="mm-people-fieldset"><div class="mm-people-toolbar"><button type="button" class="mm-loved-one-add">＋ ${escape(c.addLovedOne)}</button>${personSelector}</div><div class="mm-loved-ones">${draft.lovedOnes.map((person, i) => lovedOneFields(person, i, c, language, open)).join('')}</div>${savedPeople}</fieldset>`;
-    const workMarkup = `<fieldset><legend>${escape(c.work)}</legend>${ageField('workEndAge', c.endAge, draft.workEndAge, true, language)}<p class="mm-note">${escape(c.workScenarioHint)}</p></fieldset>`;
+    const workProjectFields = draft.workProjectMonths
+      .map((months, index) => {
+        const unit = draft.workProjectUnits[index] ?? 'months';
+        const value = Number(months) / (unit === 'years' ? 12 : 1);
+        return `<div class="mm-work-project"><label for="workProjectMonths-${index}">${escape(c.project)} ${index + 1}</label><span class="mm-work-project__control"><input id="workProjectMonths-${index}" name="workProjectMonths-${index}" type="number" inputmode="decimal" min="1" max="${unit === 'years' ? MAX_WORK_PROJECT_MONTHS / 12 : MAX_WORK_PROJECT_MONTHS}" step="any" aria-label="${escape(c.project)} ${index + 1} duration" value="${Number.isFinite(value) ? escape(String(value)) : escape(months)}"><label for="workProjectUnit-${index}" class="sr-only">${escape(c.project)} ${index + 1} ${escape(c.durationUnit)}</label><select id="workProjectUnit-${index}" name="workProjectUnit-${index}"><option value="months" ${unit === 'months' ? 'selected' : ''}>${escape(c.monthsUnit)}</option><option value="years" ${unit === 'years' ? 'selected' : ''}>${escape(c.yearsUnit)}</option></select></span></div>`;
+      })
+      .join('');
+    const workMarkup = `<fieldset><legend>${escape(c.work)}</legend>${ageField('workEndAge', c.endAge, draft.workEndAge, true, language)}<p class="mm-note">${escape(c.workScenarioHint)}</p><details class="mm-work-project-settings" data-key="work-projects" ${open.has('work-projects') ? 'open' : ''}><summary>${escape(c.workProjects)}</summary><div class="mm-work-projects">${workProjectFields}</div></details></fieldset>`;
     const savedFinanceDetail = p?.finance
       ? financeResult(
           p.finance,
@@ -557,6 +587,8 @@ export function mountPhone(
     );
     destroyAgeWheels = bindAgeWheels(form, referenceAge);
     form.addEventListener('input', (event) => {
+      if ((event.target as HTMLElement).matches('[name^="workProjectUnit-"]'))
+        return;
       if ((event.target as HTMLElement).closest('.mm-age-field')) return;
       const dateInput = (event.target as HTMLElement).closest<HTMLInputElement>(
         '[name^="birth"]',
@@ -635,6 +667,19 @@ export function mountPhone(
         }),
       );
     form.addEventListener('change', (event) => {
+      const changed = event.target;
+      if (
+        changed instanceof HTMLSelectElement &&
+        /^workProjectUnit-\d+$/u.test(changed.name)
+      ) {
+        const index = Number(changed.name.slice('workProjectUnit-'.length));
+        collect(form, index);
+        render(true);
+        root
+          .querySelector<HTMLSelectElement>(`[name="${changed.name}"]`)
+          ?.focus({ preventScroll: true });
+        return;
+      }
       collect(form);
       if (!document.activeElement?.matches('[data-amount]')) {
         refreshPreviewWhenSafe();
@@ -648,9 +693,15 @@ export function mountPhone(
       }
       if (
         event.target instanceof HTMLSelectElement &&
-        event.target.name.startsWith('person-')
+        (/^person(?:TripsPerYear|MealsPerYear|Leisure-).*Preset-\d+$/u.test(
+          event.target.name,
+        ) ||
+          event.target.name.startsWith('person-'))
       ) {
-        render();
+        render(true);
+        root
+          .querySelector<HTMLSelectElement>(`[name="${event.target.name}"]`)
+          ?.focus({ preventScroll: true });
         return;
       }
       if (
@@ -678,8 +729,14 @@ export function mountPhone(
         sourceAge: null,
         sourceAgeDate: null,
         displayedAge: '',
-        tripsPerYear: '',
-        mealsPerYear: '',
+        tripsPerYear: { preset: 'unset', customValue: '' },
+        mealsPerYear: { preset: 'unset', customValue: '' },
+        leisurePerYear: Object.fromEntries(
+          LEISURE_KINDS.map((kind) => [
+            kind,
+            { preset: 'unset', customValue: '' },
+          ]),
+        ),
       });
       personIndex = draft.lovedOnes.length - 1;
       render();
@@ -783,7 +840,7 @@ export function mountPhone(
       if (scroller) scroller.scrollTop = dialogScroll;
     }
   }
-  function collect(form: HTMLFormElement) {
+  function collect(form: HTMLFormElement, preserveWorkUnitIndex = -1) {
     const d = new FormData(form);
     for (const part of ['year', 'month', 'day'] as const) {
       const value = d.get(birthDateFieldName(part));
@@ -792,6 +849,21 @@ export function mountPhone(
     birthDateDraft =
       parseBirthDateFields(birthDateFields, options.today()).date ?? '';
     draft.workEndAge = String(d.get('workEndAge') ?? '');
+    draft.workProjectUnits = draft.workProjectUnits.map((_, index) =>
+      String(
+        d.get(`workProjectUnit-${index}`) ?? draft.workProjectUnits[index],
+      ) === 'years'
+        ? 'years'
+        : 'months',
+    );
+    draft.workProjectMonths = draft.workProjectMonths.map((months, index) => {
+      if (index === preserveWorkUnitIndex) return months;
+      const raw = String(d.get(`workProjectMonths-${index}`) ?? '');
+      if (!raw.trim()) return '';
+      const value =
+        Number(raw) * (draft.workProjectUnits[index] === 'years' ? 12 : 1);
+      return String(value);
+    });
     draft.annualLaborIncome = String(d.get('annualLaborIncome') ?? '');
     draft.assets = String(d.get('assets') ?? '');
     draft.returnPct = String(d.get('returnPct') ?? '');
@@ -829,8 +901,29 @@ export function mountPhone(
     draft.lovedOnes = draft.lovedOnes.map((person, i) => ({
       ...person,
       initials: String(d.get(`personInitials-${i}`) ?? ''),
-      tripsPerYear: String(d.get(`personTripsPerYear-${i}`) ?? ''),
-      mealsPerYear: String(d.get(`personMealsPerYear-${i}`) ?? ''),
+      tripsPerYear: collectAnnualRate(
+        d,
+        `personTripsPerYear`,
+        i,
+        person.tripsPerYear,
+      ),
+      mealsPerYear: collectAnnualRate(
+        d,
+        `personMealsPerYear`,
+        i,
+        person.mealsPerYear,
+      ),
+      leisurePerYear: Object.fromEntries(
+        LEISURE_KINDS.map((kind) => [
+          kind,
+          collectAnnualRate(
+            d,
+            `personLeisure-${kind}`,
+            i,
+            person.leisurePerYear[kind],
+          ),
+        ]),
+      ),
       relationship: String(d.get(`personRelation-${i}`) ?? ''),
       age: String(d.get(`personAge-${i}`) ?? ''),
       meanAge: String(d.get(`personMean-${i}`) ?? ''),
@@ -877,10 +970,15 @@ export function mountPhone(
       const field = parsed.invalidPersonField;
       if (field === 'personMean' || field === 'personDeviation')
         open.add(`person-advanced-${personIndex}`);
+      if (field.startsWith('personLeisure-'))
+        open.add(`leisure-${personIndex}`);
       const attr = field === 'personAge' ? 'data-age-field' : 'name';
+      const rate = rateDraftForField(draft.lovedOnes[personIndex], field);
       showError(
-        field === 'personTripsPerYear' || field === 'personMealsPerYear'
-          ? t().invalidEventRate
+        rate
+          ? rate.preset === 'custom' && !rate.customValue.trim()
+            ? t().customRateEmpty
+            : t().invalidEventRate
           : t().personValidation,
         `[${attr}="${field}-${personIndex}"]`,
       );
@@ -889,6 +987,14 @@ export function mountPhone(
     if (!money && !validTimeDraft(draft)) {
       settingsTab = 'time';
       showError(t().invalid, '[data-age-field="workEndAge"]');
+      return;
+    }
+    const workProjectMonths = parseWorkProjectMonths(draft);
+    if (!money && !workProjectMonths) {
+      settingsTab = 'time';
+      open.add('work-projects');
+      const index = invalidWorkProjectIndex(draft);
+      showError(t().workProjectInvalid, `[name="workProjectMonths-${index}"]`);
       return;
     }
 
@@ -959,6 +1065,7 @@ export function mountPhone(
             birthDate: dob.date,
             language,
             workEndAge,
+            workProjectMonths: workProjectMonths!,
             lovedOnes: parsed.lovedOnes,
           },
       today,
@@ -1253,16 +1360,82 @@ function lovedOneFields(
         defaults.meanAge + Math.max(0, Number(age) - MAX_PROJECTION_AGE)
       ).toFixed(2)
     : '';
+  const leisureMarkup = LEISURE_KINDS.map((kind) =>
+    eventRateControl(
+      person.leisurePerYear[kind],
+      `personLeisure-${kind}`,
+      i,
+      leisureLabels[language][kind],
+      c,
+    ),
+  ).join('');
   return `<article class="mm-loved-row">
     <div class="mm-loved-row__inputs">
       <label>${escape(c.initials)}<input name="personInitials-${i}" type="text" maxlength="12" autocomplete="off" value="${escape(person.initials)}" placeholder="K.T."></label>
       <label>${escape(c.relationship)}<select name="personRelation-${i}"><option value="">${escape(c.peopleUnset)}</option>${relation}</select></label>
-      <div class="mm-loved-events"><label>${escape(c.tripsPerYear)}<span class="mm-loved-events__field"><input name="personTripsPerYear-${i}" type="number" inputmode="decimal" min="0" max="${MAX_EVENTS_PER_YEAR}" step="any" value="${escape(person.tripsPerYear)}"><span>${escape(c.annualUnit)}</span></span></label><label>${escape(c.mealsPerYear)}<span class="mm-loved-events__field"><input name="personMealsPerYear-${i}" type="number" inputmode="decimal" min="0" max="${MAX_EVENTS_PER_YEAR}" step="any" value="${escape(person.mealsPerYear)}"><span>${escape(c.annualUnit)}</span></span></label><p>${escape(c.eventRateExample)}</p></div>
+      <div class="mm-loved-events"><div class="mm-event-rates">${eventRateControl(person.tripsPerYear, 'personTripsPerYear', i, c.tripsPerYear, c)}${eventRateControl(person.mealsPerYear, 'personMealsPerYear', i, c.mealsPerYear, c)}</div><p>${escape(c.eventRateExample)}</p><details class="mm-leisure-settings" data-key="leisure-${i}" ${open.has(`leisure-${i}`) ? 'open' : ''}><summary>${escape(c.leisureAdd)}</summary><div class="mm-event-rates mm-event-rates--leisure">${leisureMarkup}</div></details></div>
     </div>
     ${ageField(`personAge-${i}`, c.personAge, person.age, false, language)}
     <div class="mm-loved-row__actions"><details class="mm-person-advanced" data-key="person-advanced-${i}" ${open.has(`person-advanced-${i}`) ? 'open' : ''}><summary>${escape(c.personAdvanced)}</summary><label>${escape(c.lifespanMean)}<input name="personMean-${i}" type="number" inputmode="decimal" min="${person.age || 0}" max="150" step="any" value="${escape(person.meanAge)}" placeholder="${defaultMean}"></label><label>${escape(c.deviation)}<input name="personDeviation-${i}" type="number" inputmode="decimal" min="0" max="50" step="any" value="${escape(person.standardDeviation)}" placeholder="${defaults?.standardDeviation ?? ''}"></label><p class="mm-note">${language === 'ja' ? '空欄には年齢別の初期値が適用されます。' : 'Blank fields use defaults for the current age.'}</p></details><button type="button" class="mm-remove-loved" data-remove-loved="${i}">${escape(c.remove)}</button></div>
   </article>`;
 }
+
+const ratePresetCopyKey = {
+  unset: 'ratePresetUnset',
+  everyTwoYears: 'ratePresetEveryTwoYears',
+  yearly: 'ratePresetYearly',
+  semiannual: 'ratePresetSemiannual',
+  monthly: 'ratePresetMonthly',
+  weekly: 'ratePresetWeekly',
+  daily: 'ratePresetDaily',
+  none: 'ratePresetNone',
+  custom: 'ratePresetCustom',
+} as const satisfies Record<RatePreset, keyof Copy>;
+
+function eventRateControl(
+  rate: AnnualRateDraft | undefined,
+  nameBase: string,
+  personIndex: number,
+  label: string,
+  c: Copy,
+) {
+  const current = rate ?? { preset: 'unset', customValue: '' };
+  const selectName = `${nameBase}Preset-${personIndex}`;
+  const inputName = `${nameBase}-${personIndex}`;
+  return `<div class="mm-event-rate"><label for="${escape(selectName)}">${escape(label)}</label><select id="${escape(selectName)}" name="${escape(selectName)}">${RATE_PRESETS.map((preset) => `<option value="${preset}" ${current.preset === preset ? 'selected' : ''}>${escape(c[ratePresetCopyKey[preset]])}</option>`).join('')}</select>${current.preset === 'custom' ? `<label class="mm-event-rate__custom"><span class="sr-only">${escape(label)} · ${escape(c.ratePresetCustom)}</span><input name="${escape(inputName)}" type="number" inputmode="decimal" min="0" max="${MAX_EVENTS_PER_YEAR}" step="any" aria-label="${escape(label)} · ${escape(c.ratePresetCustom)}" value="${escape(current.customValue)}"><span>${escape(c.annualUnit)}</span></label>` : ''}</div>`;
+}
+
+function collectAnnualRate(
+  data: FormData,
+  nameBase: string,
+  personIndex: number,
+  previous?: AnnualRateDraft,
+): AnnualRateDraft {
+  const presetValue = data.get(`${nameBase}Preset-${personIndex}`);
+  const customValue = data.get(`${nameBase}-${personIndex}`);
+  return {
+    preset:
+      typeof presetValue === 'string' &&
+      RATE_PRESETS.includes(presetValue as RatePreset)
+        ? (presetValue as RatePreset)
+        : (previous?.preset ?? 'unset'),
+    customValue:
+      typeof customValue === 'string'
+        ? customValue
+        : (previous?.customValue ?? ''),
+  };
+}
+
+function rateDraftForField(
+  person: Draft['lovedOnes'][number],
+  field: string,
+): AnnualRateDraft | undefined {
+  if (field === 'personTripsPerYear') return person.tripsPerYear;
+  if (field === 'personMealsPerYear') return person.mealsPerYear;
+  const match = /^personLeisure-(movies|concerts|outings|sports)$/u.exec(field);
+  return match ? person.leisurePerYear[match[1] as LeisureKind] : undefined;
+}
+
 function spendingInvalidField(row: Draft['spending'][number], index: number) {
   if (
     !row.purpose &&

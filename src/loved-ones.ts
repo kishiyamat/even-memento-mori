@@ -13,6 +13,13 @@ export const LOVED_ONE_RELATIONS = [
 ] as const;
 export type LovedOneRelation = (typeof LOVED_ONE_RELATIONS)[number];
 export const MAX_EVENTS_PER_YEAR = 365;
+export const LEISURE_KINDS = [
+  'movies',
+  'concerts',
+  'outings',
+  'sports',
+] as const;
+export type LeisureKind = (typeof LEISURE_KINDS)[number];
 export type LovedOne = {
   initials: string;
   relationship: LovedOneRelation;
@@ -23,6 +30,7 @@ export type LovedOne = {
   frequency?: PeopleFrequency | null;
   tripsPerYear?: number;
   mealsPerYear?: number;
+  leisurePerYear?: Partial<Record<LeisureKind, number>>;
 };
 
 export function normalizeInitials(value: string): string | null {
@@ -72,7 +80,21 @@ export function isLovedOne(value: unknown, today: string): value is LovedOne {
       (typeof person.mealsPerYear === 'number' &&
         Number.isFinite(person.mealsPerYear) &&
         person.mealsPerYear >= 0 &&
-        person.mealsPerYear <= MAX_EVENTS_PER_YEAR))
+        person.mealsPerYear <= MAX_EVENTS_PER_YEAR)) &&
+    (person.leisurePerYear === undefined ||
+      (typeof person.leisurePerYear === 'object' &&
+        person.leisurePerYear !== null &&
+        !Array.isArray(person.leisurePerYear) &&
+        Object.keys(person.leisurePerYear).every((key) =>
+          LEISURE_KINDS.some((kind) => kind === key),
+        ) &&
+        Object.values(person.leisurePerYear).every(
+          (rate) =>
+            typeof rate === 'number' &&
+            Number.isFinite(rate) &&
+            rate >= 0 &&
+            rate <= MAX_EVENTS_PER_YEAR,
+        )))
   );
 }
 

@@ -13,12 +13,51 @@ import {
 } from './finance';
 import {
   MAX_EVENTS_PER_YEAR,
+  LEISURE_KINDS,
   getLovedOneAssumptions,
   LOVED_ONE_RELATIONS,
   normalizeInitials,
+  type LeisureKind,
   type LovedOne,
 } from './loved-ones';
+import { isWorkProjectMonths, MAX_WORK_PROJECT_MONTHS } from './settings';
 import { parseAmountDraft } from './amount';
+
+export const RATE_PRESETS = [
+  'unset',
+  'everyTwoYears',
+  'yearly',
+  'semiannual',
+  'monthly',
+  'weekly',
+  'daily',
+  'none',
+  'custom',
+] as const;
+export type RatePreset = (typeof RATE_PRESETS)[number];
+export type AnnualRateDraft = {
+  preset: RatePreset;
+  customValue: string;
+};
+export const RATE_PRESET_VALUES: Partial<Record<RatePreset, number>> = {
+  everyTwoYears: 0.5,
+  yearly: 1,
+  semiannual: 2,
+  monthly: 12,
+  weekly: 52,
+  daily: MAX_EVENTS_PER_YEAR,
+  none: 0,
+};
+
+export function annualRateDraft(value?: number): AnnualRateDraft {
+  const preset =
+    value === undefined
+      ? 'unset'
+      : (RATE_PRESETS.find(
+          (candidate) => RATE_PRESET_VALUES[candidate] === value,
+        ) ?? 'custom');
+  return { preset, customValue: value?.toString() ?? '' };
+}
 
 export type DraftBand = {
   fromAge: string;
@@ -27,6 +66,8 @@ export type DraftBand = {
 };
 export type Draft = {
   workEndAge: string;
+  workProjectMonths: string[];
+  workProjectUnits: ('months' | 'years')[];
   annualLaborIncome: string;
   assets: string;
   returnPct: string;
@@ -64,8 +105,9 @@ export type Draft = {
     initials: string;
     relationship: string;
     frequency?: LovedOne['frequency'];
-    tripsPerYear: string;
-    mealsPerYear: string;
+    tripsPerYear: AnnualRateDraft;
+    mealsPerYear: AnnualRateDraft;
+    leisurePerYear: Partial<Record<LeisureKind, AnnualRateDraft>>;
     age: string;
     meanAge: string;
     standardDeviation: string;
@@ -107,8 +149,14 @@ export function lovedOneDraft(
     initials: person.initials,
     relationship: person.relationship,
     ...(person.frequency !== undefined ? { frequency: person.frequency } : {}),
-    tripsPerYear: person.tripsPerYear?.toString() ?? '',
-    mealsPerYear: person.mealsPerYear?.toString() ?? '',
+    tripsPerYear: annualRateDraft(person.tripsPerYear),
+    mealsPerYear: annualRateDraft(person.mealsPerYear),
+    leisurePerYear: Object.fromEntries(
+      LEISURE_KINDS.map((kind) => [
+        kind,
+        annualRateDraft(person.leisurePerYear?.[kind]),
+      ]),
+    ),
     age,
     displayedAge: age,
     sourceAge: person.age,
@@ -144,12 +192,21 @@ export function lovedOneInvalidField(
     (!Number.isFinite(deviation) || deviation < 0 || deviation > 50)
   )
     return 'personDeviation';
-  for (const [field, value] of [
+  const rates: [string, AnnualRateDraft][] = [
     ['personTripsPerYear', person.tripsPerYear],
     ['personMealsPerYear', person.mealsPerYear],
-  ] as const) {
-    if (!value.trim()) continue;
-    const count = Number(value);
+    ...LEISURE_KINDS.flatMap((kind) => {
+      const rate = person.leisurePerYear[kind];
+      return rate
+        ? [[`personLeisure-${kind}`, rate] as [string, AnnualRateDraft]]
+        : [];
+    }),
+  ];
+  for (const [field, rate] of rates) {
+    if (!RATE_PRESETS.includes(rate.preset)) return field;
+    if (rate.preset !== 'custom') continue;
+    if (!rate.customValue.trim()) return field;
+    const count = Number(rate.customValue);
     if (!Number.isFinite(count) || count < 0 || count > MAX_EVENTS_PER_YEAR)
       return field;
   }
@@ -500,16 +557,22 @@ export function parseDraft(
       const normalized = normalizeInitials(p.initials) ?? '';
       const editedAge = p.age !== p.displayedAge;
       const age = editedAge ? Number(p.age) : (p.sourceAge ?? Number(p.age));
+      const tripsPerYear = annualRateValue(p.tripsPerYear);
+      const mealsPerYear = annualRateValue(p.mealsPerYear);
+      const leisurePerYear = Object.fromEntries(
+        LEISURE_KINDS.flatMap((kind) => {
+          const rate = p.leisurePerYear[kind];
+          const value = annualRateValue(rate);
+          return value === undefined ? [] : [[kind, value]];
+        }),
+      ) as Partial<Record<LeisureKind, number>>;
       return {
         initials: normalized,
         relationship: p.relationship as LovedOne['relationship'],
         ...(p.frequency !== undefined ? { frequency: p.frequency } : {}),
-        ...(p.tripsPerYear.trim()
-          ? { tripsPerYear: Number(p.tripsPerYear) }
-          : {}),
-        ...(p.mealsPerYear.trim()
-          ? { mealsPerYear: Number(p.mealsPerYear) }
-          : {}),
+        ...(tripsPerYear !== undefined ? { tripsPerYear } : {}),
+        ...(mealsPerYear !== undefined ? { mealsPerYear } : {}),
+        ...(Object.keys(leisurePerYear).length ? { leisurePerYear } : {}),
         age,
         ageDate: !editedAge && p.sourceAgeDate ? p.sourceAgeDate : today,
         ...(p.meanAge.trim() ? { meanAge: Number(p.meanAge) } : {}),
@@ -614,4 +677,29 @@ export function validTimeDraft(draft: Draft): boolean {
     endAge === null ||
     (Number.isInteger(endAge) && endAge >= 0 && endAge <= MAX_PROJECTION_AGE)
   );
+}
+
+export function parseWorkProjectMonths(draft: Draft): number[] | null {
+  const months = draft.workProjectMonths.map(Number);
+  return isWorkProjectMonths(months) ? months : null;
+}
+
+export function invalidWorkProjectIndex(draft: Draft): number {
+  return draft.workProjectMonths.findIndex((value) => {
+    const months = Number(value);
+    return (
+      !value.trim() ||
+      !Number.isInteger(months) ||
+      months < 1 ||
+      months > MAX_WORK_PROJECT_MONTHS
+    );
+  });
+}
+
+function annualRateValue(rate?: AnnualRateDraft): number | undefined {
+  if (!rate) return undefined;
+  if (rate.preset === 'unset') return undefined;
+  if (rate.preset === 'custom')
+    return rate.customValue.trim() ? Number(rate.customValue) : undefined;
+  return RATE_PRESET_VALUES[rate.preset];
 }

@@ -6,6 +6,9 @@ import {
   isPeopleFrequency,
   PEOPLE_FREQUENCIES,
   defaultLanguage,
+  DEFAULT_WORK_PROJECT_MONTHS,
+  MAX_WORK_PROJECT_MONTHS,
+  isWorkProjectMonths,
   loadSettings,
   saveSettings,
   validateSettings,
@@ -251,6 +254,7 @@ describe('settings persistence', () => {
         frequency: 'monthly' as const,
         tripsPerYear: 1.5,
         mealsPerYear: 365,
+        leisurePerYear: { movies: 1.5, sports: 0 },
       },
     ];
     const value = { ...sample, lovedOnes };
@@ -259,6 +263,26 @@ describe('settings persistence', () => {
       expect(
         validateSettings(
           { ...value, lovedOnes: [{ ...lovedOnes[0], tripsPerYear: rate }] },
+          '2026-12-05',
+        ),
+      ).toBeNull();
+    }
+    expect(
+      validateSettings(
+        {
+          ...value,
+          lovedOnes: [{ ...lovedOnes[0], leisurePerYear: { unsupported: 1 } }],
+        },
+        '2026-12-05',
+      ),
+    ).toBeNull();
+    for (const rate of [-1, 366, Number.NaN, Infinity]) {
+      expect(
+        validateSettings(
+          {
+            ...value,
+            lovedOnes: [{ ...lovedOnes[0], leisurePerYear: { movies: rate } }],
+          },
           '2026-12-05',
         ),
       ).toBeNull();
@@ -279,6 +303,29 @@ describe('settings persistence', () => {
         { ...sample, peopleFrequency: 'weekly' },
       ),
     ).toBe('monthly');
+  });
+
+  it('validates and round trips work project durations', async () => {
+    expect(DEFAULT_WORK_PROJECT_MONTHS).toEqual([12, 60, 120]);
+    expect(MAX_WORK_PROJECT_MONTHS).toBe(1200);
+    expect(isWorkProjectMonths([1, 60, 1200])).toBe(true);
+    expect(isWorkProjectMonths([1, 60])).toBe(false);
+    const sparseDurations = [1, 60, 120];
+    delete sparseDurations[1];
+    expect(isWorkProjectMonths(sparseDurations)).toBe(false);
+    expect(isWorkProjectMonths([1, 60, 1201])).toBe(false);
+    const value = { ...sample, workProjectMonths: [6, 18, 36] };
+    expect(validateSettings(value, '2026-12-05')).toEqual(value);
+    let stored = '';
+    const storage = {
+      setLocalStorage: vi.fn(async (_key: string, data: string) => {
+        stored = data;
+        return true;
+      }),
+      getLocalStorage: vi.fn(async () => stored),
+    };
+    await saveSettings(storage, value);
+    await expect(loadSettings(storage, '2026-12-05')).resolves.toEqual(value);
   });
 
   it('loads v4 records without the optional loved ones field', async () => {

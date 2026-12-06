@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { lovedOneDraft, parseDraft, type Draft } from './phone-draft';
+import {
+  annualRateDraft,
+  invalidWorkProjectIndex,
+  lovedOneDraft,
+  parseDraft,
+  parseWorkProjectMonths,
+  type Draft,
+} from './phone-draft';
 
 const draft = (): Draft => ({
   workEndAge: '',
+  workProjectMonths: ['12', '60', '120'],
+  workProjectUnits: ['years', 'years', 'years'],
   annualLaborIncome: '',
   assets: '1000000',
   returnPct: '4',
@@ -69,8 +78,9 @@ describe('finance draft parsing', () => {
         initials: 'AB',
         relationship: 'friend',
         frequency: null,
-        tripsPerYear: '0',
-        mealsPerYear: '',
+        tripsPerYear: annualRateDraft(0),
+        mealsPerYear: annualRateDraft(),
+        leisurePerYear: {},
         age: '30',
         meanAge: '',
         standardDeviation: '',
@@ -107,8 +117,9 @@ describe('finance draft parsing', () => {
       {
         initials: 'AB',
         relationship: 'friend',
-        tripsPerYear: '365.1',
-        mealsPerYear: '',
+        tripsPerYear: { preset: 'custom', customValue: '365.1' },
+        mealsPerYear: annualRateDraft(),
+        leisurePerYear: {},
         age: '30',
         meanAge: '',
         standardDeviation: '',
@@ -120,10 +131,69 @@ describe('finance draft parsing', () => {
     expect(parseDraft(value, '4', '2026-01-01').invalidPersonField).toBe(
       'personTripsPerYear',
     );
-    value.lovedOnes[0].tripsPerYear = '-0.1';
+    value.lovedOnes[0].tripsPerYear = {
+      preset: 'custom',
+      customValue: '-0.1',
+    };
     expect(parseDraft(value, '4', '2026-01-01').invalidPersonField).toBe(
       'personTripsPerYear',
     );
+  });
+
+  it('preserves custom annual rates and omits unchosen leisure types', () => {
+    const value = draft();
+    value.lovedOnes = [
+      {
+        initials: 'AB',
+        relationship: 'friend',
+        tripsPerYear: annualRateDraft(0.5),
+        mealsPerYear: annualRateDraft(12),
+        leisurePerYear: {
+          movies: { preset: 'custom', customValue: '3.25' },
+        },
+        age: '30',
+        meanAge: '',
+        standardDeviation: '',
+        sourceAge: 30,
+        sourceAgeDate: '2020-01-01',
+        displayedAge: '30',
+      },
+    ];
+    const person = parseDraft(value, '4', '2026-01-01').lovedOnes[0];
+    expect(person.tripsPerYear).toBe(0.5);
+    expect(person.mealsPerYear).toBe(12);
+    expect(person.leisurePerYear).toEqual({ movies: 3.25 });
+  });
+
+  it('requires a value for Custom and accepts month durations from 1 to 1,200', () => {
+    const value = draft();
+    value.lovedOnes = [
+      {
+        initials: 'AB',
+        relationship: 'friend',
+        tripsPerYear: { preset: 'custom', customValue: '' },
+        mealsPerYear: annualRateDraft(),
+        leisurePerYear: {},
+        age: '30',
+        meanAge: '',
+        standardDeviation: '',
+        sourceAge: 30,
+        sourceAgeDate: '2020-01-01',
+        displayedAge: '30',
+      },
+    ];
+    expect(parseDraft(value, '4', '2026-01-01').invalidPersonField).toBe(
+      'personTripsPerYear',
+    );
+    expect(parseWorkProjectMonths(value)).toEqual([12, 60, 120]);
+    value.workProjectMonths[0] = '0';
+    expect(parseWorkProjectMonths(value)).toBeNull();
+    expect(invalidWorkProjectIndex(value)).toBe(0);
+    value.workProjectMonths[0] = '1201';
+    expect(parseWorkProjectMonths(value)).toBeNull();
+    expect(invalidWorkProjectIndex(value)).toBe(0);
+    value.workProjectMonths[0] = '18';
+    expect(parseWorkProjectMonths(value)).toEqual([18, 60, 120]);
   });
 
   it('rejects negative annual spending and other income separately', () => {

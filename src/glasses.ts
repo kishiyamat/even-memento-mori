@@ -11,6 +11,7 @@ import {
 import { calculateProjection, LIFE_EXPECTANCY } from './projection';
 import { compactCurrency, formatCurrency } from './currency';
 import { type Language, type Settings } from './settings';
+import { activityEstimates, formatProjectDuration } from './plan-copy';
 
 type GlassesOptions = {
   getSettings: () => Settings | null;
@@ -27,14 +28,12 @@ const copy = {
     people: 'LOVED ONES',
     work: 'WORK',
     money: 'MONEY',
-    projects: 'projects',
+    project: 'project',
     benchmarkBalance: (currency: string) =>
       `Projected balance at ${LIFE_EXPECTANCY} • ${currency} today`,
     currentAssets: (currency: string) => `Current assets • ${currency} today`,
     configure: 'Set up in phone app',
     unset: 'Not set',
-    trips: 'Trips',
-    meals: 'Meals',
     relationships: {
       parent: 'Parent',
       child: 'Child',
@@ -51,14 +50,12 @@ const copy = {
     people: '大切な人',
     work: '仕事',
     money: 'お金',
-    projects: '件',
+    project: '件',
     benchmarkBalance: (currency: string) =>
       `${LIFE_EXPECTANCY}歳時点の試算残高・${currency}（現在価値）`,
     currentAssets: (currency: string) => `現在の資産・${currency}`,
     configure: 'スマートフォンで設定',
     unset: '未設定',
-    trips: '旅行',
-    meals: '食事',
     relationships: {
       parent: '親',
       child: '子ども',
@@ -98,39 +95,47 @@ function makePages(
   } else {
     for (const person of projection.lovedOnes) {
       const relationship = text.relationships[person.relationship];
-      const trips =
-        person.trips === null
-          ? text.unset
-          : formatNumber(person.trips, language);
-      const meals =
-        person.meals === null
-          ? text.unset
-          : formatNumber(person.meals, language);
-      const tripSuffix = language === 'ja' && person.trips !== null ? '回' : '';
-      const mealSuffix = language === 'ja' && person.meals !== null ? '回' : '';
-      pages.push({
-        title: `${person.initials} · ${relationship}`,
-        value: `${text.trips} ${trips}${tripSuffix}\n${text.meals} ${meals}${mealSuffix}`,
-      });
-    }
-  }
-  pages.push({
-    title: text.work,
-    value:
-      projection.workProjects === null
-        ? text.configure
-        : [
-            [1, projection.workProjects.oneYear],
-            [5, projection.workProjects.fiveYears],
-            [10, projection.workProjects.tenYears],
-          ]
-            .map(([years, count]) => {
-              const formattedCount = formatNumber(count, language);
-              return language === 'ja'
-                ? `${years}年 ${formattedCount}${text.projects}`
-                : `${years} year${years === 1 ? '' : 's'} · ${formattedCount} project${count === 1 ? '' : 's'}`;
+      const estimates = activityEstimates(person, language);
+      const configured = estimates.filter(({ count }) => count !== null);
+      const rows = configured.length ? configured : estimates.slice(0, 2);
+      const pageCount = Math.ceil(rows.length / 3);
+      for (let page = 0; page < pageCount; page += 1) {
+        const pageRows = rows.slice(page * 3, (page + 1) * 3);
+        pages.push({
+          title:
+            pageCount > 1
+              ? `${person.initials} · ${relationship} ${page + 1}/${pageCount}`
+              : `${person.initials} · ${relationship}`,
+          value: pageRows
+            .map(({ label, count }) => {
+              const formattedCount =
+                count === null ? text.unset : formatNumber(count, language);
+              const suffix = language === 'ja' && count !== null ? '回' : '';
+              return `${label} ${formattedCount}${suffix}`;
             })
             .join('\n'),
+        });
+      }
+    }
+  }
+  const hasProjectCounts = projection.projectScenarios.some(
+    ({ count }) => count !== null,
+  );
+  pages.push({
+    title: text.work,
+    value: hasProjectCounts
+      ? projection.projectScenarios
+          .map(({ months, count }) => {
+            const formattedCount =
+              count === null ? text.unset : formatNumber(count, language);
+            if (language === 'ja')
+              return `${formatProjectDuration(months, language)} ${formattedCount}${count === null ? '' : text.project}`;
+            const suffix =
+              count === null ? '' : ` ${text.project}${count === 1 ? '' : 's'}`;
+            return `${formatProjectDuration(months, language)} · ${formattedCount}${suffix}`;
+          })
+          .join('\n')
+      : text.configure,
   });
 
   if (projection.finance === null) {

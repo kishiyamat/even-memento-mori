@@ -2,7 +2,9 @@ import './phone-dashboard.css';
 import { calculateProjection } from './projection';
 import { compactCurrency, formatCurrency } from './currency';
 import type { Language } from './settings';
+import { DEFAULT_WORK_PROJECT_MONTHS } from './settings';
 import type { Copy } from './phone-copy';
+import { activityEstimates, formatProjectDuration } from './plan-copy';
 
 export function cardsMarkup(
   p: ReturnType<typeof calculateProjection> | null,
@@ -13,6 +15,14 @@ export function cardsMarkup(
   lovedOneCount = 0,
 ) {
   const person = p?.lovedOnes[0];
+  const activities = activityEstimates(person, language);
+  const configuredActivities = activities.filter(
+    (activity) => activity.count != null,
+  );
+  const primaryActivities = configuredActivities.length
+    ? configuredActivities.slice(0, 2)
+    : activities.slice(0, 2);
+  const additionalActivityCount = Math.max(0, configuredActivities.length - 2);
   const peopleContext = person
     ? `${person.initials} · ${c.relationNames[person.relationship] ?? person.relationship}`
     : lovedOneCount > 0
@@ -22,34 +32,17 @@ export function cardsMarkup(
       : language === 'ja'
         ? '相手を設定'
         : 'No person set';
-  const activities = [
-    {
-      label: language === 'ja' ? '旅行' : 'Trips',
-      value: person?.trips ?? null,
-    },
-    {
-      label: language === 'ja' ? '食事' : 'Meals',
-      value: person?.meals ?? null,
-    },
-  ];
   const unsetLabel = language === 'ja' ? '未設定' : 'Not set';
-  const hasUnsetActivity = activities.some(({ value }) => value == null);
   const peopleCountLabel =
     language === 'ja'
       ? `${fmt.format(lovedOneCount)}人`
       : `${fmt.format(lovedOneCount)} people`;
-  const workProjects = p?.workProjects;
-  const projectMetrics = [
-    { label: language === 'ja' ? '1年' : '1 yr', value: workProjects?.oneYear },
-    {
-      label: language === 'ja' ? '5年' : '5 yr',
-      value: workProjects?.fiveYears,
-    },
-    {
-      label: language === 'ja' ? '10年' : '10 yr',
-      value: workProjects?.tenYears,
-    },
-  ];
+  const projectScenarios = p?.projectScenarios.length
+    ? p.projectScenarios
+    : DEFAULT_WORK_PROJECT_MONTHS.map((months) => ({ months, count: null }));
+  const projectScenariosUnset = projectScenarios.every(
+    ({ count }) => count == null,
+  );
   const finance = p?.finance;
   const endBalance = finance
     ? formatCurrency(Math.round(finance.endBalance), language, currency)
@@ -80,16 +73,17 @@ export function cardsMarkup(
 
   return `<section class="mm-dashboard" aria-label="${escape(c.title)}">
     <div class="mm-dashboard__time-grid">
-      <button type="button" class="mm-dashboard__tile mm-dashboard__tile--people" data-settings-open="people" aria-label="${escape(`${c.people}: ${peopleContext}; ${activities.map(({ label, value }) => `${label}: ${value == null ? unsetLabel : `${fmt.format(value)}${language === 'ja' ? '回' : ''}`}`).join(', ')}`)}">
+      <button type="button" class="mm-dashboard__tile mm-dashboard__tile--people" data-settings-open="people" aria-label="${escape(`${c.people}: ${peopleContext}; ${activities.map(({ label, count }) => `${label}: ${count == null ? unsetLabel : fmt.format(count)}`).join(', ')}`)}">
         <span class="mm-dashboard__eyebrow">${escape(c.people)}<small>${escape(peopleCountLabel)}</small></span>
         <span class="mm-dashboard__context">${escape(peopleContext)}</span>
-        <span class="mm-dashboard__metrics mm-dashboard__metrics--activities" aria-hidden="true">${activities.map(({ label, value }) => metricMarkup(label, value == null ? '—' : fmt.format(value), language === 'ja' && value != null ? '回' : '')).join('')}</span>
-        ${hasUnsetActivity ? `<span class="mm-dashboard__unset">${escape(unsetLabel)}</span>` : ''}
+        ${primaryActivities.length ? `<span class="mm-dashboard__metrics mm-dashboard__metrics--activities${primaryActivities.length === 1 ? ' mm-dashboard__metrics--single' : ''}" aria-hidden="true">${primaryActivities.map(({ label, count }) => metricMarkup(label, count == null ? '—' : fmt.format(count), language === 'ja' && count != null ? '回' : '')).join('')}</span>` : ''}
+        ${configuredActivities.length === 0 ? `<span class="mm-dashboard__unset">${escape(unsetLabel)}</span>` : ''}
+        ${additionalActivityCount ? `<span class="mm-dashboard__context">${escape(language === 'ja' ? `ほか${fmt.format(additionalActivityCount)}件 · 詳細` : `+${fmt.format(additionalActivityCount)} more · Details`)}</span>` : ''}
       </button>
-      <button type="button" class="mm-dashboard__tile mm-dashboard__tile--work" data-settings-open="time" aria-label="${escape(`${language === 'ja' ? '仕事のプロジェクト数' : 'Work projects'}; ${projectMetrics.map(({ label, value }) => `${label}: ${value == null ? unsetLabel : `${fmt.format(value)}${language === 'ja' ? '件' : ''}`}`).join(', ')}`)}">
+      <button type="button" class="mm-dashboard__tile mm-dashboard__tile--work" data-settings-open="time" aria-label="${escape(`${language === 'ja' ? '仕事のプロジェクト数' : 'Work projects'}; ${projectScenarios.map(({ months, count }) => `${formatProjectDuration(months, language, true)}: ${count == null ? unsetLabel : fmt.format(count)}`).join(', ') || unsetLabel}`)}">
         <span class="mm-dashboard__eyebrow">${escape(language === 'ja' ? '仕事のプロジェクト数' : 'Work projects')}</span>
-        <span class="mm-dashboard__metrics mm-dashboard__metrics--years" aria-hidden="true">${projectMetrics.map(({ label, value }) => metricMarkup(label, value == null ? '—' : fmt.format(value), language === 'ja' && value != null ? '件' : '')).join('')}</span>
-        ${workProjects == null ? `<span class="mm-dashboard__unset">${escape(unsetLabel)}</span>` : ''}
+        <span class="mm-dashboard__metrics mm-dashboard__metrics--years" aria-hidden="true">${projectScenarios.map(({ months, count }) => metricMarkup(formatProjectDuration(months, language, true), count == null ? '—' : fmt.format(count), language === 'ja' && count != null ? '件' : '')).join('')}</span>
+        ${projectScenariosUnset ? `<span class="mm-dashboard__unset">${escape(unsetLabel)}</span>` : ''}
       </button>
     </div>
     <button type="button" class="mm-dashboard__assets" data-finance-open aria-haspopup="dialog" aria-controls="money" aria-label="${escape(`${c.money}: ${endBalance}, ${moneyCaption}`)}">
@@ -153,14 +147,14 @@ export function lovedProjectionMarkup(
     projections.length
       ? projections
           .map((person) => {
-            const trips = person.trips == null ? '—' : fmt.format(person.trips);
-            const meals = person.meals == null ? '—' : fmt.format(person.meals);
             const notSet = language === 'ja' ? '未設定' : 'Not set';
-            const tripUnit =
-              language === 'ja' && person.trips != null ? '回' : '';
-            const mealUnit =
-              language === 'ja' && person.meals != null ? '回' : '';
-            return `<article><strong>${escape(person.initials)}</strong><span>${escape(c.relationNames[person.relationship] ?? person.relationship)}</span><dl class="mm-loved-results__estimates"><div><dt>${escape(language === 'ja' ? '旅行' : 'Trips')}</dt><dd>${escape(trips)}${tripUnit ? `<small>${tripUnit}</small>` : ''}${person.trips == null ? `<span>${escape(notSet)}</span>` : ''}</dd></div><div><dt>${escape(language === 'ja' ? '食事' : 'Meals')}</dt><dd>${escape(meals)}${mealUnit ? `<small>${mealUnit}</small>` : ''}${person.meals == null ? `<span>${escape(notSet)}</span>` : ''}</dd></div></dl></article>`;
+            const estimates = activityEstimates(person, language);
+            return `<article><strong>${escape(person.initials)}</strong><span>${escape(c.relationNames[person.relationship] ?? person.relationship)}</span><dl class="mm-loved-results__estimates">${estimates
+              .map(
+                ({ label, count }) =>
+                  `<div><dt>${escape(label)}</dt><dd>${count == null ? '—' : fmt.format(count)}${language === 'ja' && count != null ? '<small>回</small>' : ''}${count == null ? `<span>${escape(notSet)}</span>` : ''}</dd></div>`,
+              )
+              .join('')}</dl></article>`;
           })
           .join('')
       : `<p class="mm-loved-results__empty">${escape(language === 'ja' ? '旅行・食事の見込みは未設定です。' : 'Trip and meal estimates are not set.')}</p>`

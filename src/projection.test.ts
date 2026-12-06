@@ -205,6 +205,60 @@ describe('life projection', () => {
     ).toBeNull();
   });
 
+  it('projects configured leisure rates while preserving zero and omission', () => {
+    const lovedOne = {
+      initials: 'P',
+      relationship: 'parent' as const,
+      age: 70,
+      ageDate: '2024-02-28',
+      meanAge: 90,
+      standardDeviation: 0,
+      leisurePerYear: { movies: 1.5, sports: 0 },
+    };
+    expect(
+      calculateProjection({ ...settings, lovedOnes: [lovedOne] }, '2024-02-28')
+        .lovedOnes[0].leisure,
+    ).toEqual({ movies: 30, sports: 0 });
+  });
+
+  it('projects configured month intervals with leap day and month-end clamping', () => {
+    const result = calculateProjection(
+      {
+        ...settings,
+        birthDate: '2000-03-31',
+        workEndAge: 24,
+        workProjectMonths: [1, 2, 3],
+      },
+      '2024-01-31',
+    );
+    expect(result.projectScenarios).toEqual([
+      { months: 1, count: 2 },
+      { months: 2, count: 1 },
+      { months: 3, count: 0 },
+    ]);
+    expect(result.workProjects).toEqual({
+      oneYear: 0,
+      fiveYears: 0,
+      tenYears: 0,
+    });
+  });
+
+  it('uses default durations and nulls counts when retirement is unset', () => {
+    expect(
+      calculateProjection(settings, '2024-02-28').projectScenarios.map(
+        ({ months }) => months,
+      ),
+    ).toEqual([12, 60, 120]);
+    expect(
+      calculateProjection({ ...settings, workEndAge: null }, '2024-02-28')
+        .projectScenarios,
+    ).toEqual([
+      { months: 12, count: null },
+      { months: 60, count: null },
+      { months: 120, count: null },
+    ]);
+  });
+
   it('counts whole work project years through the earlier retirement or life horizon', () => {
     const fromAge30 = calculateProjection(
       { ...settings, birthDate: '2000-01-01', workEndAge: 35 },

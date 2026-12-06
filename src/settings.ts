@@ -7,11 +7,12 @@ import { isPeopleFrequency, type PeopleFrequency } from './frequency';
 export { PEOPLE_FREQUENCIES, isPeopleFrequency } from './frequency';
 export type { PeopleFrequency } from './frequency';
 export {
+  LEISURE_KINDS,
   LOVED_ONE_RELATIONS,
   MAX_EVENTS_PER_YEAR,
   normalizeInitials,
 } from './loved-ones';
-export type { LovedOne, LovedOneRelation } from './loved-ones';
+export type { LeisureKind, LovedOne, LovedOneRelation } from './loved-ones';
 
 export type Language = 'en' | 'ja';
 export type Settings = {
@@ -21,11 +22,30 @@ export type Settings = {
   peopleFrequency?: PeopleFrequency | null;
   workHoursPerWeek: number | null;
   workEndAge: number | null;
+  workProjectMonths?: number[];
   finance: FinanceSettings | null;
   currency?: string;
   financeRequiresReturnReview?: true;
   lovedOnes?: LovedOne[];
 };
+
+export const DEFAULT_WORK_PROJECT_MONTHS = [12, 60, 120];
+export const MAX_WORK_PROJECT_MONTHS = 1200;
+
+export function isWorkProjectMonths(value: unknown): value is number[] {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    [0, 1, 2].every((index) => {
+      const months = value[index];
+      return (
+        Number.isInteger(months) &&
+        months >= 1 &&
+        months <= MAX_WORK_PROJECT_MONTHS
+      );
+    })
+  );
+}
 
 export function getPeopleFrequency(settings: Settings): PeopleFrequency | null {
   if (settings.peopleFrequency !== undefined) return settings.peopleFrequency;
@@ -67,6 +87,7 @@ export function validateSettings(
   const financeRequiresReturnReview = candidate.financeRequiresReturnReview;
   const currency = candidate.currency;
   const lovedOnes = candidate.lovedOnes;
+  const workProjectMonths = candidate.workProjectMonths;
   const validHours = (hours: unknown): hours is number | null =>
     hours === null ||
     (typeof hours === 'number' &&
@@ -81,6 +102,8 @@ export function validateSettings(
     (peopleFrequency !== undefined && !validPeopleFrequency(peopleFrequency)) ||
     !validHours(peopleHoursPerWeek) ||
     !validHours(workHoursPerWeek) ||
+    (workProjectMonths !== undefined &&
+      !isWorkProjectMonths(workProjectMonths)) ||
     (peopleFrequency === undefined &&
       peopleHoursPerWeek !== null &&
       workHoursPerWeek !== null &&
@@ -112,6 +135,9 @@ export function validateSettings(
       : { peopleFrequency: peopleFrequency as PeopleFrequency | null }),
     workHoursPerWeek,
     workEndAge,
+    ...(workProjectMonths === undefined
+      ? {}
+      : { workProjectMonths: [...workProjectMonths] }),
     finance,
     ...(lovedOnes === undefined
       ? {}
@@ -136,6 +162,9 @@ export function validateSettings(
             ...(person.mealsPerYear === undefined
               ? {}
               : { mealsPerYear: person.mealsPerYear }),
+            ...(person.leisurePerYear === undefined
+              ? {}
+              : { leisurePerYear: { ...person.leisurePerYear } }),
           })),
         }),
     ...(currency === undefined ? {} : { currency }),

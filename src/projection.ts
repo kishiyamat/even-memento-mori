@@ -5,8 +5,18 @@ import {
   type FinanceProjection,
 } from './finance';
 import type { Settings } from './settings';
-import { getLovedOneFrequency, getPeopleFrequency } from './settings';
-import { getLovedOneAssumptions, type LovedOne } from './loved-ones';
+import {
+  DEFAULT_WORK_PROJECT_MONTHS,
+  getLovedOneFrequency,
+  getPeopleFrequency,
+  isWorkProjectMonths,
+} from './settings';
+import {
+  getLovedOneAssumptions,
+  LEISURE_KINDS,
+  type LovedOne,
+  type LeisureKind,
+} from './loved-ones';
 
 export const LIFE_EXPECTANCY = 84.13;
 export const LIFE_DATA_YEAR = 2024;
@@ -39,6 +49,13 @@ function anniversary(birth: DateParts, age: number): DateParts {
   };
 }
 
+function monthAnniversary(start: DateParts, months: number): DateParts {
+  const absoluteMonth = start.year * 12 + start.month - 1 + months;
+  const year = Math.floor(absoluteMonth / 12);
+  const month = (absoluteMonth % 12) + 1;
+  return { year, month, day: clampDay(year, month, start.day) };
+}
+
 function fractionalAge(birth: DateParts, ordinal: number): number {
   let age = new Date(ordinal * DAY_MS).getUTCFullYear() - birth.year;
   let prior = toOrdinal(anniversary(birth, age));
@@ -61,7 +78,10 @@ export type LovedOneProjection = {
   highWeeks: number | null;
   trips: number | null;
   meals: number | null;
+  leisure: Partial<Record<LeisureKind, number>>;
 };
+
+export type ProjectScenario = { months: number; count: number | null };
 
 export type WorkProjects = {
   oneYear: number;
@@ -75,6 +95,7 @@ export type Projection = {
   peopleWeeks: number | null;
   workHours: number | null;
   workProjects: WorkProjects | null;
+  projectScenarios: ProjectScenario[];
   finance: FinanceProjection | null;
   financeWithInheritance: FinanceProjection | null;
   lovedOnes: LovedOneProjection[];
@@ -152,24 +173,44 @@ export function calculateProjection(
   }
 
   let workProjects: WorkProjects | null = null;
-  if (settings.workEndAge !== null) {
-    const workEnd = Math.min(
-      horizonOrdinal,
-      toOrdinal(anniversary(birth, settings.workEndAge)),
-    );
-    const yearDifference =
-      new Date(workEnd * DAY_MS).getUTCFullYear() - current.year;
-    const wholeYears = Math.max(
+  const workEnd =
+    settings.workEndAge === null
+      ? null
+      : Math.min(
+          horizonOrdinal,
+          toOrdinal(anniversary(birth, settings.workEndAge)),
+        );
+  let wholeMonths = 0;
+  if (workEnd !== null) {
+    const endDate = new Date(workEnd * DAY_MS);
+    const endParts = {
+      year: endDate.getUTCFullYear(),
+      month: endDate.getUTCMonth() + 1,
+      day: endDate.getUTCDate(),
+    };
+    const monthDifference =
+      (endParts.year - current.year) * 12 + endParts.month - current.month;
+    wholeMonths = Math.max(
       0,
-      yearDifference -
-        (toOrdinal(anniversary(current, yearDifference)) > workEnd ? 1 : 0),
+      monthDifference -
+        (toOrdinal(monthAnniversary(current, monthDifference)) > workEnd
+          ? 1
+          : 0),
     );
     workProjects = {
-      oneYear: wholeYears,
-      fiveYears: Math.floor(wholeYears / 5),
-      tenYears: Math.floor(wholeYears / 10),
+      oneYear: Math.floor(wholeMonths / 12),
+      fiveYears: Math.floor(wholeMonths / 60),
+      tenYears: Math.floor(wholeMonths / 120),
     };
   }
+
+  const configuredMonths = isWorkProjectMonths(settings.workProjectMonths)
+    ? settings.workProjectMonths
+    : DEFAULT_WORK_PROJECT_MONTHS;
+  const projectScenarios = configuredMonths.map((months): ProjectScenario => ({
+    months,
+    count: workEnd === null ? null : Math.floor(wholeMonths / months),
+  }));
 
   const horizonAge = fractionalAge(birth, horizonOrdinal);
   const financeAge =
@@ -231,6 +272,15 @@ export function calculateProjection(
         person.mealsPerYear === undefined
           ? null
           : Math.floor(expectedYears * person.mealsPerYear),
+      leisure: LEISURE_KINDS.reduce<Partial<Record<LeisureKind, number>>>(
+        (counts, kind) => {
+          const rate = person.leisurePerYear?.[kind];
+          if (rate !== undefined)
+            counts[kind] = Math.floor(expectedYears * rate);
+          return counts;
+        },
+        {},
+      ),
     };
   });
 
@@ -240,6 +290,7 @@ export function calculateProjection(
     peopleWeeks,
     workHours,
     workProjects,
+    projectScenarios,
     finance,
     financeWithInheritance,
     lovedOnes,
