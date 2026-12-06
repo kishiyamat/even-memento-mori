@@ -1,5 +1,4 @@
 import {
-  MAX_PROJECTION_AGE,
   MAX_FINANCE_RATE_PCT,
   MIN_FINANCE_RATE_PCT,
   SPENDING_PURPOSES,
@@ -10,8 +9,11 @@ import { formatAmountDraft } from './amount';
 import { currencyChoices } from './currency';
 import { escape } from './phone-summary';
 import type { Copy } from './phone-copy';
-import { DEFAULT_STARTING_AGE, type Language } from './settings';
+import { type Language } from './settings';
 import type { Draft, DraftBand } from './phone-draft';
+import { ageField } from './age-wheel';
+export { ageField } from './age-wheel';
+import './phone-finance-dialog.css';
 
 export type ReturnChoice = '0' | '2' | '4' | 'custom' | null;
 
@@ -32,7 +34,6 @@ export function birthDateFieldsMarkup(
   invalidField: keyof BirthDateFields | null,
   error: string,
   assumption: string,
-  profileAge: string,
 ): string {
   const input = (
     part: keyof BirthDateFields,
@@ -41,7 +42,7 @@ export function birthDateFieldsMarkup(
     placeholder: string,
   ) =>
     `<label class="mm-birth-part"><span>${escape(label)}</span><input name="${birthDateFieldName(part)}" type="text" inputmode="numeric" autocomplete="off" maxlength="${maxLength}" value="${escape(fields[part])}" placeholder="${placeholder}" aria-describedby="birthDate-error"${invalidField === part ? ' aria-invalid="true"' : ''}></label>`;
-  return `<section class="mm-profile-fields" aria-labelledby="profile-heading"><h2 id="profile-heading">${escape(c.profile)}<small data-profile-age>${escape(profileAge)}</small></h2><fieldset class="mm-birth-date"><legend>${escape(c.birthDate)}</legend>${input('year', c.birthYear, 4, 'YYYY')}<span aria-hidden="true">/</span>${input('month', c.birthMonth, 2, 'MM')}<span aria-hidden="true">/</span>${input('day', c.birthDay, 2, 'DD')}</fieldset><span id="birthDate-error" class="mm-field-error" role="alert">${escape(error)}</span>${assumption ? `<p id="birthDate-note" class="mm-note">${escape(assumption)}</p>` : ''}</section>`;
+  return `<fieldset class="mm-birth-date"><legend>${escape(c.birthDate)}</legend>${input('year', c.birthYear, 4, 'YYYY')}<span aria-hidden="true">/</span>${input('month', c.birthMonth, 2, 'MM')}<span aria-hidden="true">/</span>${input('day', c.birthDay, 2, 'DD')}</fieldset><span id="birthDate-error" class="mm-field-error" role="alert">${escape(error)}</span>${assumption ? `<p id="birthDate-note" class="mm-note">${escape(assumption)}</p>` : ''}`;
 }
 
 export function financeFormMarkup(
@@ -52,6 +53,8 @@ export function financeFormMarkup(
   financePreview: string,
   returnReview: boolean,
   open: Set<string>,
+  status = '',
+  busy = false,
 ): string {
   const spendingBreakdown = draft.splitEnabled
     ? [
@@ -135,8 +138,7 @@ export function financeFormMarkup(
     '</details>',
   ].join('');
 
-  return [
-    `<section class="mm-money" id="money"><h2>${c.money}</h2>`,
+  const basics = [
     returnReview ? `<p class="mm-note">${escape(c.returnReview)}</p>` : '',
     `<div class="mm-finance-basics">`,
     amountField(
@@ -158,9 +160,9 @@ export function financeFormMarkup(
       draft.annualLaborIncome,
     ),
     `<p class="mm-note mm-labor-note">${escape(language === 'ja' ? '手取り給与は設定した退職年齢まで計上します。' : 'After-tax salary is counted through your work end age.')}</p>`,
-    `</div><div data-finance-preview>${financePreview}</div>`,
-    `<details class="mm-finance-details" data-key="finance-details" ${open.has('finance-details') ? 'open' : ''}>`,
-    `<summary><span>${language === 'ja' ? '詳細設定' : 'Detailed settings'}</span><small>${language === 'ja' ? '年金・ローン' : 'Pensions & loans'}</small></summary>`,
+    `</div>`,
+  ].join('');
+  const details = [
     `<label>${escape(c.currency)}<select name="currency">${currencyChoices()
       .map(
         (code) =>
@@ -187,8 +189,14 @@ export function financeFormMarkup(
     advancedDetails,
     debts,
     parentEvents,
-    '</details></section>',
   ].join('');
+  const tabLabels = [
+    ['basic', language === 'ja' ? '基本' : 'Basics'],
+    ['estimate', language === 'ja' ? '試算' : 'Estimate'],
+    ['details', language === 'ja' ? '詳細' : 'Details'],
+  ] as const;
+
+  return `<dialog id="money" class="mm-finance-dialog" aria-labelledby="money-title" aria-describedby="money-status"><header class="mm-finance-dialog__header"><h2 id="money-title">${escape(c.money)}</h2><nav class="mm-finance-dialog__tabs" aria-label="${language === 'ja' ? '資産設定' : 'Finance settings'}" role="tablist">${tabLabels.map(([key, label], index) => `<button type="button" id="money-tab-${key}" role="tab" data-finance-tab="${key}" aria-controls="money-panel-${key}" aria-selected="${index === 0}" tabindex="${index === 0 ? '0' : '-1'}">${label}</button>`).join('')}</nav></header><div class="mm-finance-dialog__body" data-finance-scroll><section id="money-panel-basic" role="tabpanel" aria-labelledby="money-tab-basic" data-finance-panel="basic">${basics}</section><section id="money-panel-estimate" role="tabpanel" aria-labelledby="money-tab-estimate" data-finance-panel="estimate" hidden><div data-finance-preview>${financePreview}</div></section><section id="money-panel-details" role="tabpanel" aria-labelledby="money-tab-details" data-finance-panel="details" hidden><div class="mm-finance-details">${details}</div></section></div><footer class="mm-finance-dialog__footer"><p id="money-status" class="mm-finance-dialog__status" role="status" aria-live="polite">${escape(status)}</p><button type="submit" class="mm-save" ${busy ? 'disabled' : ''}>${escape(c.save)}</button><button type="button" data-finance-close autofocus>${language === 'ja' ? '閉じる' : 'Close'}</button></footer></dialog>`;
 }
 
 export function numberField(
@@ -200,26 +208,6 @@ export function numberField(
   placeholder = '',
 ) {
   return `<label>${escape(label)}<input name="${name}" type="number" inputmode="decimal" min="${min}" ${max ? `max="${max}"` : ''} step="any" value="${escape(value)}" placeholder="${placeholder}"></label>`;
-}
-
-export function ageField(
-  name: string,
-  label: string,
-  value: string,
-  optional: boolean,
-  language: Language,
-) {
-  const selected = value.trim() ? value : '';
-  const age = selected ? Number(selected) : DEFAULT_STARTING_AGE;
-  const displayed = selected
-    ? `${selected}${language === 'ja' ? '歳' : ' years old'}`
-    : language === 'ja'
-      ? '未設定'
-      : 'Not set';
-  const decrease = language === 'ja' ? '1歳下げる' : 'Decrease age by 1';
-  const increase = language === 'ja' ? '1歳上げる' : 'Increase age by 1';
-  const clear = language === 'ja' ? '年齢を未設定にする' : 'Clear age';
-  return `<div class="mm-age-field"><span>${escape(label)}</span><input type="hidden" name="${name}" value="${escape(selected)}"><output class="mm-age-value" data-age-value="${name}" aria-live="polite">${escape(displayed)}</output><div class="mm-age-control"><button type="button" data-age-step="-1" data-age-name="${name}" aria-label="${escape(decrease)}">−</button><input type="range" min="0" max="${MAX_PROJECTION_AGE}" step="1" value="${Number.isFinite(age) ? Math.max(0, Math.min(MAX_PROJECTION_AGE, age)) : DEFAULT_STARTING_AGE}" data-age-field="${name}" aria-label="${escape(label)}" aria-valuetext="${escape(displayed)}"><button type="button" data-age-step="1" data-age-name="${name}" aria-label="${escape(increase)}">+</button>${optional ? `<button type="button" data-age-clear="${name}" aria-label="${escape(clear)}">${language === 'ja' ? 'クリア' : 'Clear'}</button>` : ''}</div></div>`;
 }
 
 function amountField(name: string, label: string, value: string) {

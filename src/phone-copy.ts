@@ -47,8 +47,8 @@ export type Copy = {
   optional: string;
   periodEnded: string;
   currentAssets: string;
-  ageSummary: string;
   birthDate: string;
+  birthDateDetails: string;
   birthYear: string;
   birthMonth: string;
   birthDay: string;
@@ -174,8 +174,8 @@ export const copy: Record<Language, Copy> = {
     optional: '任意',
     periodEnded: '試算期間終了',
     currentAssets: '現在の資産',
-    ageSummary: '歳',
     birthDate: '生年月日',
+    birthDateDetails: '詳細設定・正確な生年月日',
     birthYear: '年',
     birthMonth: '月',
     birthDay: '日',
@@ -325,8 +325,8 @@ export const copy: Record<Language, Copy> = {
     optional: 'Optional',
     periodEnded: 'Projection period ended',
     currentAssets: 'Current assets',
-    ageSummary: ' years old',
     birthDate: 'Date of birth',
+    birthDateDetails: 'Advanced · exact date of birth',
     birthYear: 'Year',
     birthMonth: 'Month',
     birthDay: 'Day',

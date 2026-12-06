@@ -81,7 +81,9 @@ body {
 }
 .mm-card-link {
   color: inherit;
-  text-decoration: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
 .mm-card span {
   color: #53544d;
@@ -577,45 +579,6 @@ body {
   display: block;
   min-width: 0;
   margin: 0.7rem 0.85rem;
-}
-.mm-age-field > span {
-  display: block;
-  margin-bottom: 0.25rem;
-}
-.mm-age-value {
-  display: block;
-  min-height: 1.5rem;
-  margin-bottom: 0.35rem;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-.mm-age-control {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-width: 0;
-}
-.mm-age-control input[type='range'] {
-  flex: 1 1 auto;
-  width: 100%;
-  min-width: 0;
-  min-height: 2.8rem;
-  margin: 0;
-  accent-color: var(--accent);
-  touch-action: pan-y;
-}
-.mm-age-control button {
-  min-width: 2.8rem;
-  min-height: 2.8rem;
-  border: 1px solid #c7c4ba;
-  border-radius: 0.6rem;
-  padding: 0.35rem 0.55rem;
-  background: #fff;
-  color: inherit;
-  font: inherit;
-}
-.mm-age-control button[data-age-clear] {
-  min-width: auto;
 }
 .mm-spending-row .mm-age-field {
   grid-column: 1 / -1;

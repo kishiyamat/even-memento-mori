@@ -19,7 +19,7 @@ export function cardsMarkup(
       : ended
         ? c.periodEnded
         : c.peopleWeeks;
-  return `<section class="mm-cards" aria-label="${c.title}">${card(c.people, lovedOneCount ? fmt.format(lovedOneCount) : peopleValue, lovedOneCount ? (language === 'ja' ? '人' : 'people') : p?.peopleWeeks == null ? '' : language === 'ja' ? '週' : 'weeks', lovedOneCount ? c.expectedWeeks : peopleContext)}${card(c.work, p?.workHours == null ? '—' : fmt.format(p.workHours), language === 'ja' ? '時間' : 'hours', ended ? c.periodEnded : c.workHours)}${card(c.money, p?.finance ? compactCurrency(p.finance.endBalance, language) : '—', `${currency} ${language === 'ja' ? '現在価値' : 'today'}`, p?.financeWithInheritance ? c.excludedInheritance : ended && p?.finance ? c.currentAssets : c.endBalance, '#money')}</section>`;
+  return `<section class="mm-cards" aria-label="${c.title}">${card(c.people, lovedOneCount ? fmt.format(lovedOneCount) : peopleValue, lovedOneCount ? (language === 'ja' ? '人' : 'people') : p?.peopleWeeks == null ? '' : language === 'ja' ? '週' : 'weeks', lovedOneCount ? c.expectedWeeks : peopleContext)}${card(c.work, p?.workHours == null ? '—' : fmt.format(p.workHours), language === 'ja' ? '時間' : 'hours', ended ? c.periodEnded : c.workHours)}${card(c.money, p?.finance ? compactCurrency(p.finance.endBalance, language) : '—', `${currency} ${language === 'ja' ? '現在価値' : 'today'}`, p?.financeWithInheritance ? c.excludedInheritance : ended && p?.finance ? c.currentAssets : c.endBalance, true)}</section>`;
 }
 export function lovedProjectionMarkup(
   p: ReturnType<typeof calculateProjection> | null,
@@ -97,10 +97,10 @@ export function card(
   value: string,
   unit: string,
   subtitle: string,
-  href?: string,
+  opensMoney = false,
 ) {
   const content = `<span>${escape(title)}</span><strong>${escape(value)}</strong><small class="mm-unit">${escape(unit)}</small><small class="mm-caption">${escape(subtitle)}</small>`;
-  return href
-    ? `<a class="mm-card mm-card-link" href="${escape(href)}">${content}</a>`
+  return opensMoney
+    ? `<button type="button" class="mm-card mm-card-link" data-finance-open aria-haspopup="dialog" aria-controls="money">${content}</button>`
     : `<article class="mm-card">${content}</article>`;
 }

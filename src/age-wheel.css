@@ -1,0 +1,69 @@
+.mm-age-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.mm-age-wheel__label {
+  font-weight: 600;
+}
+
+.mm-age-value {
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--muted, #667085);
+  text-align: end;
+}
+
+.mm-age-wheel__viewport {
+  --age-wheel-row-height: 40px;
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 120px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+  position: relative;
+  border: 1px solid var(--border, #d0d5dd);
+  border-radius: 0.75rem;
+  background: var(--surface, #fff);
+  color: var(--text, #101828);
+  outline-offset: 3px;
+}
+
+.mm-age-wheel__spacer {
+  height: var(--age-wheel-row-height);
+  scroll-snap-align: none;
+}
+
+.mm-age-wheel__row {
+  box-sizing: border-box;
+  height: var(--age-wheel-row-height);
+  display: grid;
+  place-items: center;
+  scroll-snap-align: center;
+  color: var(--muted, #667085);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.mm-age-wheel__row.is-centered {
+  color: var(--text, #101828);
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.mm-age-wheel__clear {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mm-age-wheel__viewport {
+    scroll-behavior: auto;
+  }
+}
