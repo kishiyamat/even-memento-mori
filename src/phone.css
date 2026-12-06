@@ -139,7 +139,7 @@ body {
 }
 .mm-phone details {
   margin: 0.65rem 0;
-  overflow: hidden;
+  overflow: clip;
   border: 1px solid var(--line);
   border-radius: 0.8rem;
   background: var(--paper);
@@ -526,21 +526,43 @@ body {
   display: block;
   margin-bottom: 0.25rem;
 }
-.mm-age-trigger {
+.mm-age-value {
   display: block;
+  min-height: 1.5rem;
+  margin-bottom: 0.35rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.mm-age-control {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.mm-age-control input[type='range'] {
+  flex: 1 1 auto;
   width: 100%;
   min-width: 0;
   min-height: 2.8rem;
+  margin: 0;
+  accent-color: var(--accent);
+  touch-action: pan-y;
+}
+.mm-age-control button {
+  min-width: 2.8rem;
+  min-height: 2.8rem;
   border: 1px solid #c7c4ba;
   border-radius: 0.6rem;
-  padding: 0.5rem 0.7rem;
+  padding: 0.35rem 0.55rem;
   background: #fff;
   color: inherit;
   font: inherit;
-  text-align: left;
+}
+.mm-age-control button[data-age-clear] {
+  min-width: auto;
 }
 .mm-spending-row .mm-age-field {
-  grid-column: 2;
+  grid-column: 1 / -1;
 }
 .mm-spending-row select {
   width: 100%;
@@ -623,106 +645,6 @@ body {
 .mm-phone :focus-visible {
   outline: 2px solid #69734d;
   outline-offset: 2px;
-}
-.mm-phone .mm-age-picker {
-  width: min(100% - 1.5rem, 25rem);
-  max-width: none;
-  max-height: none;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 1.1rem;
-  background: var(--paper);
-  color: inherit;
-  box-shadow: 0 1.25rem 4rem #17181240;
-}
-.mm-phone .mm-age-picker::backdrop {
-  background: #17181280;
-}
-.mm-age-picker__sheet {
-  padding: 1.1rem;
-}
-.mm-age-picker__sheet h2 {
-  margin: 0 0 0.8rem;
-  text-align: center;
-  font-size: 1.05rem;
-}
-.mm-age-picker__viewport {
-  position: relative;
-  height: 240px;
-}
-.mm-age-picker__viewport::after {
-  position: absolute;
-  z-index: 1;
-  top: 96px;
-  right: 0;
-  left: 0;
-  height: 48px;
-  border-block: 1px solid var(--line);
-  background: #5b62450d;
-  content: '';
-  pointer-events: none;
-}
-.mm-age-picker__wheel {
-  height: 240px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  scroll-snap-type: y mandatory;
-  scrollbar-width: none;
-  padding-block: 96px;
-  touch-action: pan-y;
-}
-.mm-age-picker__wheel::-webkit-scrollbar {
-  display: none;
-}
-.mm-age-picker__option {
-  display: flex;
-  height: 48px;
-  align-items: center;
-  justify-content: center;
-  scroll-snap-align: center;
-  font-size: 1.25rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-  user-select: none;
-  -webkit-user-select: none;
-}
-.mm-age-picker__option[aria-selected='true'] {
-  color: inherit;
-  font-weight: 650;
-}
-.mm-age-picker__actions {
-  display: flex;
-  gap: 0.55rem;
-  margin-top: 0.8rem;
-}
-.mm-age-picker__actions button {
-  min-height: 2.75rem;
-  border: 1px solid var(--line);
-  border-radius: 0.7rem;
-  padding: 0.45rem 0.8rem;
-  background: var(--paper);
-  color: inherit;
-  font: inherit;
-}
-.mm-age-picker__actions [data-action='done'] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: white;
-}
-.mm-age-picker__spacer {
-  flex: 1;
-}
-@media (max-width: 520px) {
-  .mm-phone .mm-age-picker {
-    position: fixed;
-    inset: auto 0 0;
-    width: 100%;
-    margin: 0;
-    padding-bottom: env(safe-area-inset-bottom);
-    border-radius: 1.1rem 1.1rem 0 0;
-  }
 }
 @media (max-width: 350px) {
   .mm-phone {

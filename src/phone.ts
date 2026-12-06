@@ -25,7 +25,6 @@ import { defaultCurrency, isCurrencyCode } from './currency';
 import './phone.css';
 import { parseAmountDraft } from './amount';
 import { attachAmountMasks } from './amount-mask';
-import { openAgePicker } from './age-picker';
 import { copy, type Copy } from './phone-copy';
 import { financePreviewMarkup } from './phone-finance-preview';
 import { ageField, financeFormMarkup, numberField } from './phone-form';
@@ -44,6 +43,48 @@ import {
   validTimeDraft,
   invalidTimeField,
 } from './phone-draft';
+
+function updateAgeValue(slider: HTMLInputElement, value: string): void {
+  const ja = document.documentElement.lang === 'ja';
+  const text = value
+    ? `${value}${ja ? '歳' : ' years old'}`
+    : ja
+      ? '未設定'
+      : 'Not set';
+  const output = slider
+    .closest('.mm-age-field')
+    ?.querySelector<HTMLOutputElement>('[data-age-value]');
+  if (output) output.textContent = text;
+  slider.setAttribute('aria-valuetext', text);
+}
+
+function updateLovedOneAgeDependents(
+  form: HTMLFormElement,
+  field: string,
+  value: string,
+): void {
+  const match = /^personAge-(\d+)$/.exec(field);
+  if (!match || !value) return;
+  const article = form.querySelector<HTMLElement>(
+    `.mm-loved-row:nth-child(${Number(match[1]) + 1})`,
+  );
+  if (!article) return;
+  const age = Math.min(Number(value), MAX_PROJECTION_AGE);
+  const defaults = getLifeTableDefaults(age);
+  const mean = article.querySelector<HTMLInputElement>(
+    `[name="personMean-${match[1]}"]`,
+  );
+  const deviation = article.querySelector<HTMLInputElement>(
+    `[name="personDeviation-${match[1]}"]`,
+  );
+  if (mean) {
+    mean.min = String(age);
+    mean.placeholder = (
+      defaults.meanAge + Math.max(0, Number(value) - MAX_PROJECTION_AGE)
+    ).toFixed(2);
+  }
+  if (deviation) deviation.placeholder = String(defaults.standardDeviation);
+}
 
 export function mountPhone(
   root: HTMLElement,
@@ -221,35 +262,94 @@ export function mountPhone(
       form.querySelectorAll<HTMLInputElement>('[data-amount]'),
       () => collect(form),
     );
+    form
+      .querySelectorAll<HTMLInputElement>('[data-age-field]')
+      .forEach((slider) => {
+        const hidden = form.querySelector<HTMLInputElement>(
+          `[name="${slider.dataset.ageField}"]`,
+        );
+        if (hidden && !hidden.value) slider.value = String(referenceAge);
+        updateAgeValue(slider, hidden?.value ?? '');
+      });
     form.addEventListener('click', (event) => {
-      const trigger = (event.target as HTMLElement).closest<HTMLButtonElement>(
+      const target = event.target as HTMLElement;
+      const step = target.closest<HTMLButtonElement>('[data-age-step]');
+      const clear = target.closest<HTMLButtonElement>('[data-age-clear]');
+      const field = step?.dataset.ageName ?? clear?.dataset.ageClear;
+      if (!field) return;
+      const slider = form.querySelector<HTMLInputElement>(
+        `[data-age-field="${field}"]`,
+      );
+      const hidden = form.querySelector<HTMLInputElement>(`[name="${field}"]`);
+      if (!slider || !hidden) return;
+      if (clear) hidden.value = '';
+      else {
+        slider.value = String(
+          Math.max(
+            0,
+            Math.min(
+              MAX_PROJECTION_AGE,
+              Number(slider.value) + Number(step!.dataset.ageStep),
+            ),
+          ),
+        );
+        hidden.value = slider.value;
+      }
+      updateAgeValue(slider, hidden.value);
+      collect(form);
+      if (field === 'age') {
+        const summary = root.querySelector<HTMLElement>(
+          '[data-key="profile"] summary small',
+        );
+        if (summary) summary.textContent = `${hidden.value}${t().ageSummary}`;
+      }
+      refreshPreviewWhenSafe();
+      if (clear) {
+        slider.value = String(referenceAge);
+        slider.focus({ preventScroll: true });
+      }
+      updateLovedOneAgeDependents(form, field, hidden.value);
+    });
+    form.addEventListener('input', (event) => {
+      const slider = (event.target as HTMLElement).closest<HTMLInputElement>(
         '[data-age-field]',
       );
-      const field = trigger?.dataset.ageField;
-      if (!trigger || !field) return;
-      const input = form.querySelector<HTMLInputElement>(`[name="${field}"]`);
-      if (!input) return;
-      openAgePicker(root.querySelector<HTMLElement>('.mm-phone')!, {
-        label: trigger.dataset.ageLabel!,
-        value: input.value,
-        referenceAge,
-        language,
-        optional: trigger.dataset.optional === 'true',
-        trigger,
-        onAccept: (value) => {
-          input.value = value;
-          collect(form);
-          render();
-          root
-            .querySelector<HTMLButtonElement>(`[data-age-field="${field}"]`)
-            ?.focus();
-        },
-      });
+      if (slider) {
+        const hidden = form.querySelector<HTMLInputElement>(
+          `[name="${slider.dataset.ageField}"]`,
+        );
+        if (!hidden) return;
+        hidden.value = slider.value;
+        updateAgeValue(slider, hidden.value);
+        if (slider.dataset.ageField === 'age') {
+          const summary = root.querySelector<HTMLElement>(
+            '[data-key="profile"] summary small',
+          );
+          if (summary) summary.textContent = `${slider.value}${t().ageSummary}`;
+        }
+      }
+      if (!slider) {
+        collect(form);
+        if (document.activeElement?.matches('[data-amount]')) return;
+        refreshFinancePreview();
+      }
     });
-    form.addEventListener('input', () => {
-      collect(form);
-      if (document.activeElement?.matches('[data-amount]')) return;
-      refreshFinancePreview();
+    form.addEventListener('change', (event) => {
+      const slider = (event.target as HTMLElement).closest<HTMLInputElement>(
+        '[data-age-field]',
+      );
+      if (slider) {
+        const hidden = form.querySelector<HTMLInputElement>(
+          `[name="${slider.dataset.ageField}"]`,
+        );
+        if (hidden) {
+          updateLovedOneAgeDependents(
+            form,
+            slider.dataset.ageField!,
+            hidden.value,
+          );
+        }
+      }
     });
     form.addEventListener('pointerdown', () => {
       pointerActivation = true;
@@ -587,7 +687,7 @@ export function mountPhone(
           `[${invalidPersonField === 'personAge' ? 'data-age-field' : 'name'}="${invalidPersonField}-${invalidLovedOne}"]`,
         );
       } else if (wageNeedsEndAge) {
-        target = root.querySelector<HTMLButtonElement>(
+        target = root.querySelector<HTMLInputElement>(
           '[data-age-field="workEndAge"]',
         );
       } else if (invalidDebtRow >= 0) {
@@ -641,14 +741,12 @@ export function mountPhone(
       } else if (section === 'finance' && financeIssue === 'bands') {
         target = invalidBandField(draft.bands);
       } else if (section === 'profile') {
-        target = root.querySelector<HTMLButtonElement>(
-          '[data-age-field="age"]',
-        );
+        target = root.querySelector<HTMLInputElement>('[data-age-field="age"]');
       } else if (section === 'time') {
         const field = invalidTimeField(draft);
         target =
           field === 'workEndAge'
-            ? root.querySelector<HTMLButtonElement>(
+            ? root.querySelector<HTMLInputElement>(
                 '[data-age-field="workEndAge"]',
               )
             : root.querySelector<HTMLInputElement>(`[name="${field}"]`);
@@ -662,7 +760,7 @@ export function mountPhone(
         );
         target =
           invalidBand >= 0
-            ? root.querySelector<HTMLButtonElement>(
+            ? root.querySelector<HTMLInputElement>(
                 `[data-age-field="fromAge-${invalidBand}"]`,
               )
             : root.querySelector<HTMLInputElement>('[name="assets"]');
@@ -987,7 +1085,7 @@ function spendingInvalidField(row: Draft['spending'][number], index: number) {
     age < 0 ||
     age > MAX_PROJECTION_AGE
   )
-    return document.querySelector<HTMLButtonElement>(
+    return document.querySelector<HTMLInputElement>(
       `[data-age-field="spendingAge-${index}"]`,
     );
   return document.querySelector<HTMLInputElement>(
@@ -997,7 +1095,7 @@ function spendingInvalidField(row: Draft['spending'][number], index: number) {
 function eventInvalidField(
   prefix: 'parent' | 'inheritance',
   age: string,
-): HTMLInputElement | HTMLButtonElement | null {
+): HTMLInputElement | null {
   const ageValue = Number(age);
   const ageInvalid =
     age.trim() === '' ||
@@ -1005,7 +1103,7 @@ function eventInvalidField(
     ageValue < 0 ||
     ageValue > MAX_PROJECTION_AGE;
   return ageInvalid
-    ? document.querySelector<HTMLButtonElement>(
+    ? document.querySelector<HTMLInputElement>(
         `[data-age-field="${prefix}Age"]`,
       )
     : document.querySelector<HTMLInputElement>(`[name="${prefix}Amount"]`);

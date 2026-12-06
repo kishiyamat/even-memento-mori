@@ -1,4 +1,5 @@
 import {
+  MAX_PROJECTION_AGE,
   MAX_FINANCE_RATE_PCT,
   MIN_FINANCE_RATE_PCT,
   SPENDING_PURPOSES,
@@ -9,7 +10,7 @@ import { formatAmountDraft } from './amount';
 import { currencyChoices } from './currency';
 import { escape } from './phone-summary';
 import type { Copy } from './phone-copy';
-import type { Language } from './settings';
+import { DEFAULT_STARTING_AGE, type Language } from './settings';
 import type { Draft, DraftBand } from './phone-draft';
 
 export function financeFormMarkup(
@@ -177,13 +178,17 @@ export function ageField(
   optional: boolean,
   language: Language,
 ) {
-  const selected = value.trim()
-    ? `${value}${language === 'ja' ? '歳' : ''}`
+  const selected = value.trim() ? value : '';
+  const age = selected ? Number(selected) : DEFAULT_STARTING_AGE;
+  const displayed = selected
+    ? `${selected}${language === 'ja' ? '歳' : ' years old'}`
     : language === 'ja'
       ? '未設定'
       : 'Not set';
-  const accessibleLabel = `${label} (${selected})`;
-  return `<label class="mm-age-field"><span>${escape(label)}</span><input type="hidden" name="${name}" value="${escape(value)}"><button type="button" class="mm-age-trigger" data-age-field="${name}" data-age-label="${escape(label)}" data-optional="${optional}" aria-haspopup="dialog" aria-label="${escape(accessibleLabel)}">${escape(selected)}</button></label>`;
+  const decrease = language === 'ja' ? '1歳下げる' : 'Decrease age by 1';
+  const increase = language === 'ja' ? '1歳上げる' : 'Increase age by 1';
+  const clear = language === 'ja' ? '年齢を未設定にする' : 'Clear age';
+  return `<div class="mm-age-field"><span>${escape(label)}</span><input type="hidden" name="${name}" value="${escape(selected)}"><output class="mm-age-value" data-age-value="${name}" aria-live="polite">${escape(displayed)}</output><div class="mm-age-control"><button type="button" data-age-step="-1" data-age-name="${name}" aria-label="${escape(decrease)}">−</button><input type="range" min="0" max="${MAX_PROJECTION_AGE}" step="1" value="${Number.isFinite(age) ? Math.max(0, Math.min(MAX_PROJECTION_AGE, age)) : DEFAULT_STARTING_AGE}" data-age-field="${name}" aria-label="${escape(label)}" aria-valuetext="${escape(displayed)}"><button type="button" data-age-step="1" data-age-name="${name}" aria-label="${escape(increase)}">+</button>${optional ? `<button type="button" data-age-clear="${name}" aria-label="${escape(clear)}">${language === 'ja' ? 'クリア' : 'Clear'}</button>` : ''}</div></div>`;
 }
 
 function amountField(name: string, label: string, value: string) {
