@@ -15,6 +15,35 @@ import type { Draft, DraftBand } from './phone-draft';
 
 export type ReturnChoice = '0' | '2' | '4' | 'custom' | null;
 
+export type BirthDateFields = { year: string; month: string; day: string };
+const BIRTH_DATE_FIELD_NAMES: Record<keyof BirthDateFields, string> = {
+  year: 'birthYear',
+  month: 'birthMonth',
+  day: 'birthDay',
+};
+
+export function birthDateFieldName(part: keyof BirthDateFields): string {
+  return BIRTH_DATE_FIELD_NAMES[part];
+}
+
+export function birthDateFieldsMarkup(
+  fields: BirthDateFields,
+  c: Copy,
+  invalidField: keyof BirthDateFields | null,
+  error: string,
+  assumption: string,
+  profileAge: string,
+): string {
+  const input = (
+    part: keyof BirthDateFields,
+    label: string,
+    maxLength: number,
+    placeholder: string,
+  ) =>
+    `<label class="mm-birth-part"><span>${escape(label)}</span><input name="${birthDateFieldName(part)}" type="text" inputmode="numeric" autocomplete="off" maxlength="${maxLength}" value="${escape(fields[part])}" placeholder="${placeholder}" aria-describedby="birthDate-error"${invalidField === part ? ' aria-invalid="true"' : ''}></label>`;
+  return `<section class="mm-profile-fields" aria-labelledby="profile-heading"><h2 id="profile-heading">${escape(c.profile)}<small data-profile-age>${escape(profileAge)}</small></h2><fieldset class="mm-birth-date"><legend>${escape(c.birthDate)}</legend>${input('year', c.birthYear, 4, 'YYYY')}<span aria-hidden="true">/</span>${input('month', c.birthMonth, 2, 'MM')}<span aria-hidden="true">/</span>${input('day', c.birthDay, 2, 'DD')}</fieldset><span id="birthDate-error" class="mm-field-error" role="alert">${escape(error)}</span>${assumption ? `<p id="birthDate-note" class="mm-note">${escape(assumption)}</p>` : ''}</section>`;
+}
+
 export function financeFormMarkup(
   draft: Draft,
   c: Copy,

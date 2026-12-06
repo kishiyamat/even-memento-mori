@@ -49,6 +49,9 @@ export type Copy = {
   currentAssets: string;
   ageSummary: string;
   birthDate: string;
+  birthYear: string;
+  birthMonth: string;
+  birthDay: string;
   assumedBirthDate: string;
   invalidBirthDate: string;
   otherIncome: string;
@@ -173,6 +176,9 @@ export const copy: Record<Language, Copy> = {
     currentAssets: '現在の資産',
     ageSummary: '歳',
     birthDate: '生年月日',
+    birthYear: '年',
+    birthMonth: '月',
+    birthDay: '日',
     assumedBirthDate:
       '初期値は40歳相当の仮の生年月日です。ご自身の生年月日に変更できます。',
     invalidBirthDate: '今日以前の有効な生年月日を入力してください。',
@@ -321,6 +327,9 @@ export const copy: Record<Language, Copy> = {
     currentAssets: 'Current assets',
     ageSummary: ' years old',
     birthDate: 'Date of birth',
+    birthYear: 'Year',
+    birthMonth: 'Month',
+    birthDay: 'Day',
     assumedBirthDate:
       'The default date represents age 40. You can enter your date of birth.',
     invalidBirthDate: 'Enter a valid date of birth on or before today.',
