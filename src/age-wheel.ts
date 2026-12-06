@@ -37,6 +37,7 @@ export function ageField(
   const visibleAge = selectedAge ?? DEFAULT_STARTING_AGE;
   const unset = language === 'ja' ? '未設定' : 'Not set';
   const clear = language === 'ja' ? '年齢を未設定にする' : 'Clear age';
+  const instruction = language === 'ja' ? '上下にスワイプ' : 'Scroll to choose';
   const rows = Array.from(
     { length: MAX_AGE + 1 },
     (_, age) =>
@@ -44,12 +45,12 @@ export function ageField(
   ).join('');
 
   return `<div class="mm-age-field" data-age-wheel data-age-optional="${optional}">
-    <span class="mm-age-wheel__label">${escape(label)}</span>
+    <span class="mm-age-wheel__heading"><span class="mm-age-wheel__label">${escape(label)}</span> <span class="mm-age-wheel__instruction">${instruction}</span></span>
     <input type="hidden" name="${escape(name)}" value="${selectedAge === null ? '' : selectedAge}" data-age-wheel-value>
     <output class="mm-age-value" data-age-value="${escape(name)}" aria-live="polite">${selectedAge === null ? unset : escape(labelForAge(selectedAge, language))}</output>
-    <div class="mm-age-wheel__viewport" data-age-field="${escape(name)}" data-age-name="${escape(name)}" data-age-language="${language}" role="spinbutton" tabindex="0" aria-label="${escape(label)}" aria-valuemin="${MIN_AGE}" aria-valuemax="${MAX_AGE}" aria-valuenow="${visibleAge}" aria-valuetext="${escape(labelForAge(visibleAge, language))}" aria-orientation="vertical">
+    <div class="mm-age-wheel__frame"><div class="mm-age-wheel__viewport" data-age-field="${escape(name)}" data-age-name="${escape(name)}" data-age-language="${language}" role="spinbutton" tabindex="0" aria-label="${escape(label)}" aria-valuemin="${MIN_AGE}" aria-valuemax="${MAX_AGE}" aria-valuenow="${visibleAge}" aria-valuetext="${escape(labelForAge(visibleAge, language))}" aria-orientation="vertical">
       <div class="mm-age-wheel__spacer" aria-hidden="true"></div>${rows}<div class="mm-age-wheel__spacer" aria-hidden="true"></div>
-    </div>
+    </div></div>
     ${optional ? `<button type="button" class="mm-age-wheel__clear" data-age-clear="${escape(name)}">${escape(clear)}</button>` : ''}
   </div>`;
 }
@@ -252,7 +253,10 @@ export function bindAgeWheels(
         renderPosition(state, state.position);
       }
     });
-    wheels.forEach((wheel) => observer.observe(wheel));
+    wheels.forEach((wheel) => {
+      const scroller = wheel.querySelector<HTMLElement>('[data-age-field]');
+      if (scroller) observer.observe(scroller);
+    });
     cleanups.push(() => observer.disconnect());
   }
 

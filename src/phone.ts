@@ -134,6 +134,14 @@ export function mountPhone(
     month: initialBirthDate ? String(initialBirthDate.month) : '',
     day: initialBirthDate ? String(initialBirthDate.day) : '',
   };
+  const defaultSettings: Settings = {
+    birthDate: defaultBirthDate,
+    language: options.language,
+    peopleHoursPerWeek: null,
+    workHoursPerWeek: null,
+    workEndAge: null,
+    finance: null,
+  };
   let showBirthDateAssumption = !options.settings;
   const saved = { current: options.settings };
   const draft: Draft = {
@@ -307,6 +315,34 @@ export function mountPhone(
       ?.focus({ preventScroll: true });
   }
 
+  async function changeLanguage(nextLanguage: Language) {
+    if (busy || nextLanguage === language) return;
+    const previousLanguage = language;
+    const base = saved.current ?? defaultSettings;
+    language = nextLanguage;
+    busy = true;
+    message = '';
+    render(true);
+    try {
+      const next = validateSettings(
+        { ...base, language: nextLanguage },
+        options.today(),
+      );
+      if (!next) throw new Error('Invalid settings');
+      await options.save(next);
+      saved.current = next;
+    } catch {
+      language = previousLanguage;
+      message = t().failed;
+    } finally {
+      busy = false;
+      render(true);
+      root
+        .querySelector<HTMLElement>(`[data-language="${nextLanguage}"]`)
+        ?.focus({ preventScroll: true });
+    }
+  }
+
   root.addEventListener('click', (event) => {
     const trigger = (event.target as HTMLElement).closest<HTMLElement>(
       '[data-finance-open],[data-settings-open]',
@@ -360,7 +396,7 @@ export function mountPhone(
       draft.lovedOnes.length > 1
         ? `<label>${escape(c.people)}<select data-person-index>${draft.lovedOnes.map((person, index) => `<option value="${index}" ${personIndex === index ? 'selected' : ''}>${escape(person.initials || `${c.people} ${index + 1}`)}</option>`).join('')}</select></label>`
         : '';
-    const profileMarkup = `<section class="mm-profile-fields" aria-labelledby="profile-heading"><h2 id="profile-heading">${escape(c.profile)}</h2>${ageField('profileAge', c.personAge, String(referenceAge), false, language)}<details data-key="birth-precision" ${open.has('birth-precision') ? 'open' : ''}><summary>${escape(c.birthDateDetails)}</summary>${birthDateFieldsMarkup(birthDateFields, c, birthDateInvalidField, birthDateInvalid ? c.invalidBirthDate : '', showBirthDateAssumption ? c.assumedBirthDate : '')}</details></section><label class="mm-language"><span>${c.language}</span><select name="language"><option value="ja" ${language === 'ja' ? 'selected' : ''}>日本語</option><option value="en" ${language === 'en' ? 'selected' : ''}>English</option></select></label><details class="mm-method"><summary>${c.details}</summary><p>${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力値からの概算です。資産は税引後リターンを入力し、現在価値で試算します。' : 'Time values are estimates from your inputs. Asset estimates use your after-tax return and today’s money.'}</p></details>`;
+    const profileMarkup = `<section class="mm-profile-fields" aria-labelledby="profile-heading"><h2 id="profile-heading">${escape(c.profile)}</h2>${ageField('profileAge', c.personAge, String(referenceAge), false, language)}<details data-key="birth-precision" ${open.has('birth-precision') ? 'open' : ''}><summary>${escape(c.birthDateDetails)}</summary>${birthDateFieldsMarkup(birthDateFields, c, birthDateInvalidField, birthDateInvalid ? c.invalidBirthDate : '', showBirthDateAssumption ? c.assumedBirthDate : '')}</details></section><details class="mm-method"><summary>${escape(c.details)}</summary><p>${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力値からの概算です。資産は税引後リターンを入力し、現在価値で試算します。' : 'Time values are estimates from your inputs. Asset estimates use your after-tax return and today’s money.'}</p></details>`;
     const savedPeople = p?.lovedOnes.length
       ? `<details data-key="people-estimate" ${open.has('people-estimate') ? 'open' : ''}><summary>${language === 'ja' ? '大切な人との時間の試算' : 'Estimated time together'}</summary>${lovedProjectionMarkup(p, c, language, fmt, peopleCount)}</details>`
       : '';
@@ -375,7 +411,7 @@ export function mountPhone(
           currency,
         )
       : '';
-    root.innerHTML = `<main class="mm-phone"><header><h1>${escape(c.title)}</h1><button type="button" class="mm-home-settings" data-settings-open="profile" aria-haspopup="dialog" aria-controls="settings">${escape(c.settings)}</button></header>${cards}<p class="mm-message" role="status" aria-live="polite">${activeDialog ? '' : escape(message)}</p><form novalidate>${settingsDialogMarkup(c, language, profileMarkup, peopleMarkup, workMarkup, activeDialog === 'settings' ? message : '', busy)}${financeFormMarkup(draft, c, language, returnChoice, financePreview + savedFinanceDetail, Boolean(saved.current?.financeRequiresReturnReview), open, activeDialog === 'money' ? message : '', busy)}</form></main>`;
+    root.innerHTML = `<main class="mm-phone"><header><h1>${escape(c.title)}</h1><div class="mm-home-actions"><div class="mm-language-switch" role="group" aria-label="${language === 'ja' ? '表示言語' : 'Display language'}"><button type="button" data-language="ja" aria-pressed="${language === 'ja'}">日本語</button><button type="button" data-language="en" aria-pressed="${language === 'en'}">EN</button></div><button type="button" class="mm-home-settings" data-settings-open="profile" aria-haspopup="dialog" aria-controls="settings">${escape(c.settings)}</button></div></header>${cards}<p class="mm-message" role="status" aria-live="polite">${activeDialog ? '' : escape(message)}</p><form novalidate>${settingsDialogMarkup(c, language, profileMarkup, peopleMarkup, workMarkup, activeDialog === 'settings' ? message : '', busy)}${financeFormMarkup(draft, c, language, returnChoice, financePreview + savedFinanceDetail, Boolean(saved.current?.financeRequiresReturnReview), open, activeDialog === 'money' ? message : '', busy)}</form></main>`;
     if (restoreScroll) window.scrollTo(0, scrollTop);
     if (busy)
       root
@@ -641,12 +677,13 @@ export function mountPhone(
         render(true);
     });
     root
-      .querySelector<HTMLSelectElement>('[name=language]')!
-      .addEventListener('change', (e) => {
-        collect(form);
-        language = (e.currentTarget as HTMLSelectElement).value as Language;
-        render();
-      });
+      .querySelectorAll<HTMLButtonElement>('[data-language]')
+      .forEach((button) =>
+        button.addEventListener(
+          'click',
+          () => void changeLanguage(button.dataset.language as Language),
+        ),
+      );
     root.querySelector('.mm-loved-one-add')?.addEventListener('click', () => {
       collect(form);
       draft.lovedOnes.push({
@@ -832,14 +869,7 @@ export function mountPhone(
     const money = activeDialog === 'money';
     const today = options.today();
     const parsed = parseDraft(draft, returnChoice, today);
-    const base: Settings = saved.current ?? {
-      birthDate: defaultBirthDate,
-      language: options.language,
-      peopleHoursPerWeek: null,
-      workHoursPerWeek: null,
-      workEndAge: null,
-      finance: null,
-    };
+    const base = saved.current ?? defaultSettings;
     const dob = parseBirthDateFields(birthDateFields, today);
     const workEndAge = money ? base.workEndAge : nullable(draft.workEndAge);
     const finance = money ? parsed.finance : base.finance;

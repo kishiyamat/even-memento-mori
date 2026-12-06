@@ -42,6 +42,13 @@ body {
   font-weight: 550;
   letter-spacing: -0.025em;
 }
+.mm-home-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  min-width: 0;
+}
 .mm-home-settings {
   min-height: 2.75rem;
   padding: 0.55rem 0.8rem;
@@ -52,14 +59,33 @@ body {
   font: inherit;
   cursor: pointer;
 }
-.mm-language select {
-  min-height: 2.75rem;
+.mm-language-switch {
+  display: inline-flex;
+  flex: 0 0 auto;
+  padding: 0.18rem;
   border: 1px solid var(--line);
   border-radius: 0.7rem;
-  padding: 0.45rem 0.7rem;
   background: var(--paper);
+}
+.mm-language-switch button {
+  min-width: 2.55rem;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
   color: inherit;
   font: inherit;
+  cursor: pointer;
+}
+.mm-language-switch button[aria-pressed='true'] {
+  background: #e9e7df;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.mm-language-switch button:focus-visible,
+.mm-home-settings:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .sr-only {
   position: absolute;
@@ -589,7 +615,6 @@ body {
   margin-inline: 0;
 }
 .mm-phone form .mm-age-field {
-  display: block;
   min-width: 0;
   margin: 0.7rem 0.85rem;
 }
@@ -681,6 +706,19 @@ body {
 @media (max-width: 350px) {
   .mm-phone {
     padding-inline: 0.75rem;
+  }
+  .mm-phone header {
+    gap: 0.35rem;
+  }
+  .mm-home-actions {
+    gap: 0.25rem;
+  }
+  .mm-home-settings {
+    padding-inline: 0.55rem;
+  }
+  .mm-language-switch button {
+    min-width: 2.25rem;
+    padding-inline: 0.35rem;
   }
   .mm-cards {
     gap: 0.35rem;
