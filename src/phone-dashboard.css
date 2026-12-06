@@ -1,0 +1,279 @@
+.mm-dashboard {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0.35rem 0 1rem;
+  color: #282923;
+}
+.mm-dashboard__time-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.mm-dashboard__tile,
+.mm-dashboard__assets {
+  min-width: 0;
+  border: 1px solid #ddd9cf;
+  border-radius: 0.85rem;
+  background: #fbfaf6;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.mm-dashboard__tile {
+  min-height: 6.6rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.35rem;
+  padding: 0.72rem 0.75rem;
+}
+.mm-dashboard__tile--people,
+.mm-dashboard__tile--work {
+  min-height: 7.8rem;
+  justify-content: flex-start;
+  gap: 0.35rem;
+}
+.mm-dashboard__eyebrow {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.3rem;
+  color: #53544d;
+  font-size: 0.78rem;
+  font-weight: 550;
+}
+.mm-dashboard__eyebrow small {
+  overflow: hidden;
+  color: #73736b;
+  font-size: 0.65rem;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mm-dashboard__context {
+  max-width: 100%;
+  overflow: hidden;
+  color: #73736b;
+  font-size: 0.68rem;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mm-dashboard__metrics {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem;
+  margin-top: auto;
+  padding-top: 0.35rem;
+  border-top: 1px solid #e7e4db;
+}
+.mm-dashboard__metrics--years {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.mm-dashboard__metrics--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mm-dashboard__metric {
+  min-width: 0;
+  display: grid;
+  gap: 0.08rem;
+}
+.mm-dashboard__metric small {
+  overflow: hidden;
+  color: #73736b;
+  font-size: 0.6rem;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mm-dashboard__metric strong {
+  overflow: hidden;
+  color: #36372f;
+  font-size: 1.08rem;
+  font-weight: 570;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mm-dashboard__metrics--activities .mm-dashboard__metric strong {
+  font-size: clamp(1.05rem, 4.8vw, 1.3rem);
+}
+.mm-dashboard__metrics--activities .mm-dashboard__metric--long strong {
+  font-size: 0.85rem;
+}
+.mm-dashboard__metric strong small {
+  margin-left: 0.1rem;
+  font-size: 0.68em;
+  font-weight: 450;
+}
+.mm-dashboard__unset {
+  margin-top: -0.2rem;
+  color: #73736b;
+  font-size: 0.62rem;
+  line-height: 1.1;
+}
+.mm-dashboard__assets {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.78rem 0.85rem 0.62rem;
+}
+.mm-dashboard__assets-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.mm-dashboard__assets-head .mm-dashboard__eyebrow {
+  width: auto;
+  display: grid;
+  gap: 0.08rem;
+}
+.mm-dashboard__assets-head .mm-dashboard__eyebrow small {
+  font-size: 0.58rem;
+  letter-spacing: 0.045em;
+}
+.mm-dashboard__asset-value {
+  min-width: 0;
+  overflow: hidden;
+  color: #282923;
+  font-size: clamp(1.2rem, 6vw, 1.65rem);
+  font-weight: 590;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mm-dashboard__asset-value small {
+  margin-left: 0.25rem;
+  color: #73736b;
+  font-size: 0.62rem;
+  font-weight: 450;
+  letter-spacing: 0;
+}
+.mm-dashboard__chart {
+  display: block;
+  min-width: 0;
+  margin: 0.2rem 0 0;
+}
+.mm-dashboard__chart svg {
+  width: 100%;
+  height: 3.4rem;
+  display: block;
+  overflow: visible;
+}
+.mm-dashboard__zero {
+  stroke: #e7e4db;
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.mm-dashboard__line {
+  fill: none;
+  stroke: #5b6245;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+}
+.mm-dashboard__dot {
+  fill: #5b6245;
+  stroke: #fbfaf6;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.mm-dashboard__axis,
+.mm-dashboard__assets-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: #73736b;
+  font-size: 0.62rem;
+  line-height: 1.25;
+}
+.mm-dashboard__assets-foot span:last-child {
+  overflow: hidden;
+  color: #53544d;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mm-dashboard__chart-empty {
+  min-height: 3.6rem;
+  display: grid;
+  place-items: center;
+  color: #73736b;
+  font-size: 0.72rem;
+}
+.mm-dashboard__tile:focus-visible,
+.mm-dashboard__assets:focus-visible {
+  outline: 2px solid #5b6245;
+  outline-offset: 2px;
+}
+.mm-loved-results__estimates {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0.25rem 0 0;
+  padding-top: 0.55rem;
+  border-top: 1px solid #e7e4db;
+}
+.mm-loved-results__estimates div {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem;
+}
+.mm-loved-results__estimates dt {
+  color: #73736b;
+  font-size: 0.78rem;
+}
+.mm-loved-results__estimates dd {
+  margin: 0;
+  color: #36372f;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.mm-loved-results__estimates dd span {
+  margin-left: 0.25rem;
+  color: #73736b;
+  font-size: 0.65rem;
+  font-variant-numeric: normal;
+}
+.mm-loved-results__estimates dd small {
+  margin-left: 0.1rem;
+  color: #73736b;
+  font-size: 0.7em;
+}
+.mm-loved-results__empty {
+  margin: 0;
+  padding: 0.8rem;
+  border: 1px solid #ddd9cf;
+  border-radius: 0.7rem;
+  background: #fbfaf6;
+  color: #73736b;
+  font-size: 0.85rem;
+}
+@media (max-width: 350px) {
+  .mm-dashboard__tile {
+    padding-inline: 0.62rem;
+  }
+  .mm-dashboard__eyebrow {
+    font-size: 0.72rem;
+  }
+  .mm-dashboard__metrics--years .mm-dashboard__metric strong {
+    font-size: 0.92rem;
+  }
+  .mm-dashboard__metrics--years {
+    gap: 0.15rem;
+  }
+}
