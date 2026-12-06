@@ -54,7 +54,7 @@ function latestText(bridge: EvenAppBridge): string {
 }
 
 describe('createGlasses', () => {
-  it('shows the three configured dashboard pages with R1 navigation', async () => {
+  it('shows the unconfigured people page and project horizons with R1 navigation', async () => {
     const { bridge, emit } = bridgeFixture();
     const refresh = await createGlasses(bridge, {
       getSettings: () => profile(),
@@ -63,7 +63,8 @@ describe('createGlasses', () => {
     });
 
     expect(startupText(bridge)).toContain('LOVED ONES');
-    expect(startupText(bridge)).toContain('weeks together');
+    expect(startupText(bridge)).toContain('Set up in phone app');
+    expect(startupText(bridge)).not.toContain('weeks together');
     expect(startupText(bridge)).not.toContain('1990');
     expect(
       vi.mocked(bridge.createStartUpPageContainer).mock.calls[0][0]
@@ -77,7 +78,10 @@ describe('createGlasses', () => {
     });
     await refresh.refresh();
     expect(latestText(bridge)).toContain('WORK');
-    expect(latestText(bridge)).toContain('hours');
+    expect(latestText(bridge)).toContain('1 year · 28 projects');
+    expect(latestText(bridge)).toContain('5 years · 5 projects');
+    expect(latestText(bridge)).toContain('10 years · 2 projects');
+    expect(latestText(bridge)).not.toContain('hours');
 
     emit({
       textEvent: new Text_ItemEvent({
@@ -98,12 +102,16 @@ describe('createGlasses', () => {
         relationship: 'parent',
         age: 62,
         ageDate: '2026-01-01',
+        tripsPerYear: 0,
+        mealsPerYear: 2,
       },
       {
         initials: 'KT',
         relationship: 'friend',
         age: 34,
         ageDate: '2026-01-01',
+        tripsPerYear: 1,
+        mealsPerYear: 0,
       },
       {
         initials: 'RJ',
@@ -127,9 +135,10 @@ describe('createGlasses', () => {
       expect(first).not.toContain('1990');
       expect(first).not.toContain('62');
       expect(first).toContain(language === 'en' ? 'Parent' : '親');
-      expect(first).toContain(
-        language === 'en' ? 'weeks together' : '一緒に過ごせる週',
-      );
+      expect(first).toContain(language === 'en' ? 'Trips 0' : '旅行 0回');
+      expect(first).toContain(language === 'en' ? 'Meals ' : '食事 ');
+      expect(first).not.toContain(language === 'en' ? 'Not set' : '未設定');
+      expect(first).not.toContain(language === 'en' ? 'weeks' : '週');
       expect(first).not.toContain('Alex');
 
       for (const [initials, relationship] of [
@@ -137,7 +146,7 @@ describe('createGlasses', () => {
         ['RJ', language === 'en' ? 'Partner' : 'パートナー'],
         [
           language === 'en' ? 'WORK' : '仕事',
-          language === 'en' ? 'hours' : '時間',
+          language === 'en' ? '1 year · 28 projects' : '1年 28件',
         ],
         [
           language === 'en' ? 'MONEY' : 'お金',
@@ -153,6 +162,18 @@ describe('createGlasses', () => {
         await refresh.refresh();
         expect(latestText(bridge)).toContain(initials);
         expect(latestText(bridge)).toContain(relationship);
+        if (initials === 'KT') {
+          expect(latestText(bridge)).toContain(
+            language === 'en' ? 'Meals 0' : '食事 0回',
+          );
+          expect(latestText(bridge)).toContain(
+            language === 'en' ? 'Trips ' : '旅行 ',
+          );
+        } else if (initials === 'RJ') {
+          expect(latestText(bridge)).toContain(
+            language === 'en' ? 'Not set' : '未設定',
+          );
+        }
         expect(latestText(bridge)).not.toContain('Alex');
       }
     }
@@ -189,14 +210,17 @@ describe('createGlasses', () => {
       today: () => '2026-12-05',
     });
     expect(startupText(bridge)).toContain('大切な人');
-    expect(startupText(bridge)).toContain('週');
+    expect(startupText(bridge)).toContain('スマートフォンで設定');
+    expect(startupText(bridge)).not.toContain('週');
     emit({
       sysEvent: new Sys_ItemEvent({
         eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
       }),
     });
     await Promise.resolve();
-    expect(latestText(bridge)).toContain('時間');
+    expect(latestText(bridge)).toContain('1年');
+    expect(latestText(bridge)).toContain('28件');
+    expect(latestText(bridge)).not.toContain('時間');
     emit({
       sysEvent: new Sys_ItemEvent({
         eventType: OsEventTypeList.DOUBLE_CLICK_EVENT,
@@ -216,7 +240,7 @@ describe('createGlasses', () => {
     expect(startupText(bridge)).not.toContain('0');
   });
 
-  it('distinguishes unconfigured time and finance from negative projected assets', async () => {
+  it('distinguishes unconfigured projects and finance from negative projected assets', async () => {
     const { bridge, emit } = bridgeFixture();
     const refresh = await createGlasses(bridge, {
       getSettings: () =>
@@ -236,6 +260,7 @@ describe('createGlasses', () => {
     });
     await refresh.refresh();
     expect(latestText(bridge)).toContain('Set up in phone app');
+    expect(latestText(bridge)).not.toContain('hours');
 
     emit({
       sysEvent: new Sys_ItemEvent({
@@ -297,14 +322,16 @@ describe('createGlasses', () => {
       getLanguage: () => 'en',
       today: () => '2026-12-05',
     });
-    expect(startupText(bridge)).toContain('Projection period ended');
+    expect(startupText(bridge)).toContain('Set up in phone app');
     emit({
       sysEvent: new Sys_ItemEvent({
         eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,
       }),
     });
     await refresh.refresh();
-    expect(latestText(bridge)).toContain('0\nhours');
+    expect(latestText(bridge)).toContain('1 year · 0 projects');
+    expect(latestText(bridge)).toContain('5 years · 0 projects');
+    expect(latestText(bridge)).toContain('10 years · 0 projects');
     emit({
       sysEvent: new Sys_ItemEvent({
         eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT,

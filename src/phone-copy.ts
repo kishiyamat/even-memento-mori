@@ -1,5 +1,5 @@
 import { LIFE_DATA_YEAR, LIFE_EXPECTANCY } from './projection';
-import type { Language, PeopleFrequency } from './settings';
+import type { Language } from './settings';
 import type { SpendingPurpose } from './finance';
 
 export type Copy = {
@@ -10,8 +10,8 @@ export type Copy = {
   people: string;
   work: string;
   money: string;
-  hoursWeek: string;
   endAge: string;
+  workScenarioHint: string;
   birth: string;
   profile: string;
   time: string;
@@ -40,11 +40,12 @@ export type Copy = {
   peopleHours: string;
   peopleWeeks: string;
   peopleUnset: string;
-  peopleFrequencyLabel: string;
-  peopleFrequencyHint: string;
-  legacyFrequencyHint: string;
-  frequencyNames: Record<PeopleFrequency | '', string>;
-  workHours: string;
+  tripsPerYear: string;
+  mealsPerYear: string;
+  annualUnit: string;
+  eventRateExample: string;
+  invalidEventRate: string;
+  projectionMethodHint: string;
   annual: string;
   optional: string;
   periodEnded: string;
@@ -126,8 +127,9 @@ export const copy: Record<Language, Copy> = {
     people: '大切な人',
     work: '仕事',
     money: 'お金',
-    hoursWeek: '週あたりの時間',
     endAge: '仕事を終える年齢',
+    workScenarioHint:
+      '退職までに、1年・5年・10年がかりの計画を何件完了できるか、長さごとに試算します。',
     birth: '生年月日',
     profile: 'あなた',
     time: '時間の設定',
@@ -157,23 +159,14 @@ export const copy: Record<Language, Copy> = {
     balance: '資産額（現在の円）',
     peopleHours: '基準日まで',
     peopleWeeks: '基準日まで',
-    peopleFrequencyHint:
-      '普段の頻度から、基準日までに一緒に過ごせる週数を見積もります。',
     peopleUnset: '未設定',
-    peopleFrequencyLabel: '一緒に過ごす頻度',
-    legacyFrequencyHint:
-      '以前の時間設定を「毎週」として扱っています。保存するとこの頻度に更新されます。',
-    frequencyNames: {
-      '': '未設定',
-      daily: '毎日',
-      weekly: '毎週',
-      biweekly: '2週間に1回',
-      monthly: '月1回',
-      quarterly: '3か月に1回',
-      annually: '年1回',
-      none: '予定なし',
-    },
-    workHours: '残りの勤務時間',
+    tripsPerYear: '一緒に旅行する回数',
+    mealsPerYear: '一緒に食事する回数',
+    annualUnit: '回/年',
+    eventRateExample: '例：0.5回/年は2年に1回',
+    invalidEventRate: '回数は0〜365の数値で入力してください。',
+    projectionMethodHint:
+      '大切な人との予定回数と仕事の継続期間から、今後の見込みを試算します。',
     annual: '年',
     optional: '任意',
     periodEnded: '試算期間終了',
@@ -279,8 +272,9 @@ export const copy: Record<Language, Copy> = {
     people: 'Loved ones',
     work: 'Work',
     money: 'Money',
-    hoursWeek: 'Hours per week',
     endAge: 'Age to finish work',
+    workScenarioHint:
+      'See how many one-, five-, or ten-year projects fit before retirement, working on one at a time.',
     birth: 'Date of birth',
     profile: 'Profile',
     time: 'Time settings',
@@ -310,23 +304,14 @@ export const copy: Record<Language, Copy> = {
     balance: 'Assets (today’s JPY)',
     peopleHours: 'To benchmark',
     peopleWeeks: 'To benchmark',
-    peopleFrequencyHint:
-      'Estimates the weeks you’ll spend together at this frequency.',
     peopleUnset: 'Not set',
-    peopleFrequencyLabel: 'How often you spend time together',
-    legacyFrequencyHint:
-      'Your previous hours setting is treated as weekly. Saving updates it to this frequency.',
-    frequencyNames: {
-      '': 'Not set',
-      daily: 'Daily',
-      weekly: 'Weekly',
-      biweekly: 'Every 2 weeks',
-      monthly: 'Monthly',
-      quarterly: 'Every 3 months',
-      annually: 'Annually',
-      none: 'No plans',
-    },
-    workHours: 'Remaining work',
+    tripsPerYear: 'Trips together',
+    mealsPerYear: 'Meals together',
+    annualUnit: 'per year',
+    eventRateExample: 'Example: 0.5 per year is once every 2 years',
+    invalidEventRate: 'Enter a number from 0 to 365 events per year.',
+    projectionMethodHint:
+      'Projects future plans together and work duration from the inputs.',
     annual: 'yr',
     optional: 'Optional',
     periodEnded: 'Projection period ended',

@@ -13,46 +13,43 @@ export function cardsMarkup(
   lovedOneCount = 0,
 ) {
   const person = p?.lovedOnes[0];
-  const peopleValue = person
-    ? person.weeks == null
-      ? '—'
-      : fmt.format(person.weeks)
-    : p?.peopleWeeks == null
-      ? '—'
-      : fmt.format(p.peopleWeeks);
-  const peopleUnit =
-    person?.weeks != null || (!person && p?.peopleWeeks != null)
-      ? language === 'ja'
-        ? '週'
-        : 'weeks'
-      : '';
   const peopleContext = person
     ? `${person.initials} · ${c.relationNames[person.relationship] ?? person.relationship}`
     : lovedOneCount > 0
       ? language === 'ja'
         ? '詳細を設定'
         : 'Set up details'
-      : p?.peopleWeeks == null
-        ? c.peopleUnset
-        : language === 'ja'
-          ? '一緒に過ごせる見込み'
-          : 'Estimated time together';
+      : language === 'ja'
+        ? '相手を設定'
+        : 'No person set';
+  const activities = [
+    {
+      label: language === 'ja' ? '旅行' : 'Trips',
+      value: person?.trips ?? null,
+    },
+    {
+      label: language === 'ja' ? '食事' : 'Meals',
+      value: person?.meals ?? null,
+    },
+  ];
+  const unsetLabel = language === 'ja' ? '未設定' : 'Not set';
+  const hasUnsetActivity = activities.some(({ value }) => value == null);
   const peopleCountLabel =
     language === 'ja'
       ? `${fmt.format(lovedOneCount)}人`
       : `${fmt.format(lovedOneCount)} people`;
-  const workValue =
-    p?.workHours == null ? '—' : fmt.format(Math.round(p.workHours));
-  const workContext =
-    p?.remainingDays === 0
-      ? c.periodEnded
-      : p?.workHours == null
-        ? language === 'ja'
-          ? '時間の設定'
-          : 'Set up time'
-        : language === 'ja'
-          ? '残りの勤務時間'
-          : 'Hours remaining';
+  const workProjects = p?.workProjects;
+  const projectMetrics = [
+    { label: language === 'ja' ? '1年' : '1 yr', value: workProjects?.oneYear },
+    {
+      label: language === 'ja' ? '5年' : '5 yr',
+      value: workProjects?.fiveYears,
+    },
+    {
+      label: language === 'ja' ? '10年' : '10 yr',
+      value: workProjects?.tenYears,
+    },
+  ];
   const finance = p?.finance;
   const endBalance = finance
     ? formatCurrency(Math.round(finance.endBalance), language, currency)
@@ -83,15 +80,16 @@ export function cardsMarkup(
 
   return `<section class="mm-dashboard" aria-label="${escape(c.title)}">
     <div class="mm-dashboard__time-grid">
-      <button type="button" class="mm-dashboard__tile" data-settings-open="people" aria-label="${escape(`${c.people}: ${peopleValue} ${peopleUnit}, ${peopleContext}`)}">
+      <button type="button" class="mm-dashboard__tile mm-dashboard__tile--people" data-settings-open="people" aria-label="${escape(`${c.people}: ${peopleContext}; ${activities.map(({ label, value }) => `${label}: ${value == null ? unsetLabel : `${fmt.format(value)}${language === 'ja' ? '回' : ''}`}`).join(', ')}`)}">
         <span class="mm-dashboard__eyebrow">${escape(c.people)}<small>${escape(peopleCountLabel)}</small></span>
-        <strong class="mm-dashboard__value">${escape(peopleValue)}<small>${escape(peopleUnit)}</small></strong>
         <span class="mm-dashboard__context">${escape(peopleContext)}</span>
+        <span class="mm-dashboard__metrics mm-dashboard__metrics--activities" aria-hidden="true">${activities.map(({ label, value }) => metricMarkup(label, value == null ? '—' : fmt.format(value), language === 'ja' && value != null ? '回' : '')).join('')}</span>
+        ${hasUnsetActivity ? `<span class="mm-dashboard__unset">${escape(unsetLabel)}</span>` : ''}
       </button>
-      <button type="button" class="mm-dashboard__tile" data-settings-open="time" aria-label="${escape(`${c.work}: ${workValue} ${language === 'ja' ? '時間' : 'hours'}, ${workContext}`)}">
-        <span class="mm-dashboard__eyebrow">${escape(c.work)}</span>
-        <strong class="mm-dashboard__value">${escape(workValue)}<small>${language === 'ja' ? '時間' : 'h'}</small></strong>
-        <span class="mm-dashboard__context">${escape(workContext)}</span>
+      <button type="button" class="mm-dashboard__tile mm-dashboard__tile--work" data-settings-open="time" aria-label="${escape(`${language === 'ja' ? '仕事のプロジェクト数' : 'Work projects'}; ${projectMetrics.map(({ label, value }) => `${label}: ${value == null ? unsetLabel : `${fmt.format(value)}${language === 'ja' ? '件' : ''}`}`).join(', ')}`)}">
+        <span class="mm-dashboard__eyebrow">${escape(language === 'ja' ? '仕事のプロジェクト数' : 'Work projects')}</span>
+        <span class="mm-dashboard__metrics mm-dashboard__metrics--years" aria-hidden="true">${projectMetrics.map(({ label, value }) => metricMarkup(label, value == null ? '—' : fmt.format(value), language === 'ja' && value != null ? '件' : '')).join('')}</span>
+        ${workProjects == null ? `<span class="mm-dashboard__unset">${escape(unsetLabel)}</span>` : ''}
       </button>
     </div>
     <button type="button" class="mm-dashboard__assets" data-finance-open aria-haspopup="dialog" aria-controls="money" aria-label="${escape(`${c.money}: ${endBalance}, ${moneyCaption}`)}">
@@ -138,6 +136,10 @@ function trajectoryChart(
   </span>`;
 }
 
+function metricMarkup(label: string, value: string, unit = ''): string {
+  return `<span class="mm-dashboard__metric${value.length > 5 ? ' mm-dashboard__metric--long' : ''}"><small>${escape(label)}</small><strong>${escape(value)}${unit ? `<small>${escape(unit)}</small>` : ''}</strong></span>`;
+}
+
 export function lovedProjectionMarkup(
   p: ReturnType<typeof calculateProjection> | null,
   c: Copy,
@@ -147,15 +149,22 @@ export function lovedProjectionMarkup(
 ) {
   if (!count) return '';
   const projections = p?.lovedOnes ?? [];
-  return `<section class="mm-loved-results" aria-label="${escape(c.people)}">${projections
-    .map((person) => {
-      const hasRange =
-        person.lowWeeks !== null &&
-        person.highWeeks !== null &&
-        person.lowWeeks !== person.highWeeks;
-      return `<article><strong>${escape(person.initials)}</strong><span>${escape(c.relationNames[person.relationship] ?? person.relationship)}</span><b>${person.weeks == null ? '—' : fmt.format(person.weeks)} ${language === 'ja' ? '週' : 'weeks'}</b>${hasRange ? `<small>${escape(c.range)} ${fmt.format(person.lowWeeks!)}–${fmt.format(person.highWeeks!)} ${language === 'ja' ? '週' : 'weeks'}</small>` : ''}</article>`;
-    })
-    .join('')}</section>`;
+  return `<section class="mm-loved-results" aria-label="${escape(c.people)}">${
+    projections.length
+      ? projections
+          .map((person) => {
+            const trips = person.trips == null ? '—' : fmt.format(person.trips);
+            const meals = person.meals == null ? '—' : fmt.format(person.meals);
+            const notSet = language === 'ja' ? '未設定' : 'Not set';
+            const tripUnit =
+              language === 'ja' && person.trips != null ? '回' : '';
+            const mealUnit =
+              language === 'ja' && person.meals != null ? '回' : '';
+            return `<article><strong>${escape(person.initials)}</strong><span>${escape(c.relationNames[person.relationship] ?? person.relationship)}</span><dl class="mm-loved-results__estimates"><div><dt>${escape(language === 'ja' ? '旅行' : 'Trips')}</dt><dd>${escape(trips)}${tripUnit ? `<small>${tripUnit}</small>` : ''}${person.trips == null ? `<span>${escape(notSet)}</span>` : ''}</dd></div><div><dt>${escape(language === 'ja' ? '食事' : 'Meals')}</dt><dd>${escape(meals)}${mealUnit ? `<small>${mealUnit}</small>` : ''}${person.meals == null ? `<span>${escape(notSet)}</span>` : ''}</dd></div></dl></article>`;
+          })
+          .join('')
+      : `<p class="mm-loved-results__empty">${escape(language === 'ja' ? '旅行・食事の見込みは未設定です。' : 'Trip and meal estimates are not set.')}</p>`
+  }</section>`;
 }
 
 export function financeResult(

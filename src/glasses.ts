@@ -10,7 +10,7 @@ import {
 } from '@evenrealities/even_hub_sdk';
 import { calculateProjection, LIFE_EXPECTANCY } from './projection';
 import { compactCurrency, formatCurrency } from './currency';
-import { getPeopleFrequency, type Language, type Settings } from './settings';
+import { type Language, type Settings } from './settings';
 
 type GlassesOptions = {
   getSettings: () => Settings | null;
@@ -27,14 +27,14 @@ const copy = {
     people: 'LOVED ONES',
     work: 'WORK',
     money: 'MONEY',
-    hours: 'hours',
+    projects: 'projects',
     benchmarkBalance: (currency: string) =>
       `Projected balance at ${LIFE_EXPECTANCY} • ${currency} today`,
     currentAssets: (currency: string) => `Current assets • ${currency} today`,
-    periodEnded: 'Projection period ended',
     configure: 'Set up in phone app',
-    weeksTogether: 'weeks together',
-    range: (low: string, high: string) => `${low}–${high}`,
+    unset: 'Not set',
+    trips: 'Trips',
+    meals: 'Meals',
     relationships: {
       parent: 'Parent',
       child: 'Child',
@@ -51,14 +51,14 @@ const copy = {
     people: '大切な人',
     work: '仕事',
     money: 'お金',
-    hours: '時間',
+    projects: '件',
     benchmarkBalance: (currency: string) =>
       `${LIFE_EXPECTANCY}歳時点の試算残高・${currency}（現在価値）`,
     currentAssets: (currency: string) => `現在の資産・${currency}`,
-    periodEnded: '試算期間終了',
     configure: 'スマートフォンで設定',
-    weeksTogether: '一緒に過ごせる週',
-    range: (low: string, high: string) => `${low}〜${high}`,
+    unset: '未設定',
+    trips: '旅行',
+    meals: '食事',
     relationships: {
       parent: '親',
       child: '子ども',
@@ -90,50 +90,47 @@ function makePages(
   }
 
   const pages: Page[] = [];
-  const peopleFrequency = getPeopleFrequency(settings);
   if (projection.lovedOnes.length === 0) {
     pages.push({
       title: text.people,
-      value:
-        projection.peopleWeeks === null
-          ? text.configure
-          : projection.remainingDays === 0 &&
-              peopleFrequency !== null &&
-              peopleFrequency !== 'none'
-            ? text.periodEnded
-            : `${formatNumber(projection.peopleWeeks, language)}\n${language === 'ja' ? '週' : 'weeks together'}`,
+      value: text.configure,
     });
   } else {
     for (const person of projection.lovedOnes) {
       const relationship = text.relationships[person.relationship];
-      let value: string = text.configure;
-      if (person.weeks !== null) {
-        value = `${formatNumber(person.weeks, language)}\n${text.weeksTogether}`;
-        if (
-          person.lowWeeks !== null &&
-          person.highWeeks !== null &&
-          person.lowWeeks !== person.highWeeks
-        ) {
-          value += `\n${text.range(
-            formatNumber(person.lowWeeks, language),
-            formatNumber(person.highWeeks, language),
-          )}`;
-        }
-      }
-      pages.push({ title: `${person.initials} · ${relationship}`, value });
+      const trips =
+        person.trips === null
+          ? text.unset
+          : formatNumber(person.trips, language);
+      const meals =
+        person.meals === null
+          ? text.unset
+          : formatNumber(person.meals, language);
+      const tripSuffix = language === 'ja' && person.trips !== null ? '回' : '';
+      const mealSuffix = language === 'ja' && person.meals !== null ? '回' : '';
+      pages.push({
+        title: `${person.initials} · ${relationship}`,
+        value: `${text.trips} ${trips}${tripSuffix}\n${text.meals} ${meals}${mealSuffix}`,
+      });
     }
   }
   pages.push({
     title: text.work,
     value:
-      projection.workHours === null
+      projection.workProjects === null
         ? text.configure
-        : projection.remainingDays === 0 &&
-            settings.workHoursPerWeek !== 0 &&
-            settings.workEndAge !== null &&
-            settings.workEndAge > projection.currentAge
-          ? text.periodEnded
-          : `${formatNumber(projection.workHours, language)}\n${text.hours}`,
+        : [
+            [1, projection.workProjects.oneYear],
+            [5, projection.workProjects.fiveYears],
+            [10, projection.workProjects.tenYears],
+          ]
+            .map(([years, count]) => {
+              const formattedCount = formatNumber(count, language);
+              return language === 'ja'
+                ? `${years}年 ${formattedCount}${text.projects}`
+                : `${years} year${years === 1 ? '' : 's'} · ${formattedCount} project${count === 1 ? '' : 's'}`;
+            })
+            .join('\n'),
   });
 
   if (projection.finance === null) {

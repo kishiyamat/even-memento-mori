@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseDraft, type Draft } from './phone-draft';
+import { lovedOneDraft, parseDraft, type Draft } from './phone-draft';
 
 const draft = (): Draft => ({
-  peopleFrequency: '',
-  workHours: '',
   workEndAge: '',
   annualLaborIncome: '',
   assets: '1000000',
@@ -62,6 +60,70 @@ describe('finance draft parsing', () => {
       { fromAge: 70, annualInflow: 500000, annualOutflow: 1800000 },
       { fromAge: 85, annualInflow: 200000, annualOutflow: 900000 },
     ]);
+  });
+
+  it('keeps blank event rates unset and stores zero as an explicit rate', () => {
+    const value = draft();
+    value.lovedOnes = [
+      {
+        initials: 'AB',
+        relationship: 'friend',
+        frequency: null,
+        tripsPerYear: '0',
+        mealsPerYear: '',
+        age: '30',
+        meanAge: '',
+        standardDeviation: '',
+        sourceAge: 30,
+        sourceAgeDate: '2020-01-01',
+        displayedAge: '30',
+      },
+    ];
+    const parsed = parseDraft(value, '4', '2026-01-01');
+    expect(parsed.invalidPersonField).toBeNull();
+    expect(parsed.lovedOnes[0]).toMatchObject({
+      tripsPerYear: 0,
+      frequency: null,
+    });
+    expect(parsed.lovedOnes[0]).not.toHaveProperty('mealsPerYear');
+  });
+
+  it('preserves absent and null legacy frequency values when drafting a loved one', () => {
+    const base = {
+      initials: 'AB',
+      relationship: 'friend' as const,
+      age: 30,
+      ageDate: '2020-01-01',
+    };
+    expect(lovedOneDraft(base, '2026-01-01')).not.toHaveProperty('frequency');
+    expect(
+      lovedOneDraft({ ...base, frequency: null }, '2026-01-01').frequency,
+    ).toBeNull();
+  });
+
+  it('rejects event rates outside 0 to 365 and reports the offending field', () => {
+    const value = draft();
+    value.lovedOnes = [
+      {
+        initials: 'AB',
+        relationship: 'friend',
+        tripsPerYear: '365.1',
+        mealsPerYear: '',
+        age: '30',
+        meanAge: '',
+        standardDeviation: '',
+        sourceAge: 30,
+        sourceAgeDate: '2020-01-01',
+        displayedAge: '30',
+      },
+    ];
+    expect(parseDraft(value, '4', '2026-01-01').invalidPersonField).toBe(
+      'personTripsPerYear',
+    );
+    value.lovedOnes[0].tripsPerYear = '-0.1';
+    expect(parseDraft(value, '4', '2026-01-01').invalidPersonField).toBe(
+      'personTripsPerYear',
+    );
   });
 
   it('rejects negative annual spending and other income separately', () => {

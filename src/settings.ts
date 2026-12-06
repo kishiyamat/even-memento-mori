@@ -6,7 +6,11 @@ import { isLovedOne, type LovedOne } from './loved-ones';
 import { isPeopleFrequency, type PeopleFrequency } from './frequency';
 export { PEOPLE_FREQUENCIES, isPeopleFrequency } from './frequency';
 export type { PeopleFrequency } from './frequency';
-export { LOVED_ONE_RELATIONS, normalizeInitials } from './loved-ones';
+export {
+  LOVED_ONE_RELATIONS,
+  MAX_EVENTS_PER_YEAR,
+  normalizeInitials,
+} from './loved-ones';
 export type { LovedOne, LovedOneRelation } from './loved-ones';
 
 export type Language = 'en' | 'ja';
@@ -126,6 +130,12 @@ export function validateSettings(
             ...(person.frequency === undefined
               ? {}
               : { frequency: person.frequency }),
+            ...(person.tripsPerYear === undefined
+              ? {}
+              : { tripsPerYear: person.tripsPerYear }),
+            ...(person.mealsPerYear === undefined
+              ? {}
+              : { mealsPerYear: person.mealsPerYear }),
           })),
         }),
     ...(currency === undefined ? {} : { currency }),

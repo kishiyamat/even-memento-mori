@@ -59,6 +59,14 @@ export type LovedOneProjection = {
   weeks: number | null;
   lowWeeks: number | null;
   highWeeks: number | null;
+  trips: number | null;
+  meals: number | null;
+};
+
+export type WorkProjects = {
+  oneYear: number;
+  fiveYears: number;
+  tenYears: number;
 };
 
 export type Projection = {
@@ -66,6 +74,7 @@ export type Projection = {
   remainingDays: number;
   peopleWeeks: number | null;
   workHours: number | null;
+  workProjects: WorkProjects | null;
   finance: FinanceProjection | null;
   financeWithInheritance: FinanceProjection | null;
   lovedOnes: LovedOneProjection[];
@@ -142,6 +151,26 @@ export function calculateProjection(
     }
   }
 
+  let workProjects: WorkProjects | null = null;
+  if (settings.workEndAge !== null) {
+    const workEnd = Math.min(
+      horizonOrdinal,
+      toOrdinal(anniversary(birth, settings.workEndAge)),
+    );
+    const yearDifference =
+      new Date(workEnd * DAY_MS).getUTCFullYear() - current.year;
+    const wholeYears = Math.max(
+      0,
+      yearDifference -
+        (toOrdinal(anniversary(current, yearDifference)) > workEnd ? 1 : 0),
+    );
+    workProjects = {
+      oneYear: wholeYears,
+      fiveYears: Math.floor(wholeYears / 5),
+      tenYears: Math.floor(wholeYears / 10),
+    };
+  }
+
   const horizonAge = fractionalAge(birth, horizonOrdinal);
   const financeAge =
     remainingDays === 0 ? Math.max(currentAge, horizonAge) : currentAge;
@@ -194,6 +223,14 @@ export function calculateProjection(
       weeks: interval === null ? null : toWeeks(expectedYears),
       lowWeeks: interval === null ? null : toWeeks(low),
       highWeeks: interval === null ? null : toWeeks(high),
+      trips:
+        person.tripsPerYear === undefined
+          ? null
+          : Math.floor(expectedYears * person.tripsPerYear),
+      meals:
+        person.mealsPerYear === undefined
+          ? null
+          : Math.floor(expectedYears * person.mealsPerYear),
     };
   });
 
@@ -202,6 +239,7 @@ export function calculateProjection(
     remainingDays,
     peopleWeeks,
     workHours,
+    workProjects,
     finance,
     financeWithInheritance,
     lovedOnes,

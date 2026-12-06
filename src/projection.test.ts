@@ -176,6 +176,79 @@ describe('life projection', () => {
     expect(result.lovedOnes[0].weeks).toBe(Math.floor((20 * 365.2425) / 7));
   });
 
+  it('projects configured trips and meals from capped expected remaining years', () => {
+    const lovedOne = {
+      initials: 'P',
+      relationship: 'parent' as const,
+      age: 70,
+      ageDate: '2024-02-28',
+      meanAge: 90,
+      standardDeviation: 0,
+      frequency: 'monthly' as const,
+      tripsPerYear: 1.25,
+      mealsPerYear: 0,
+    };
+    const result = calculateProjection(
+      { ...settings, lovedOnes: [lovedOne] },
+      '2024-02-28',
+    );
+    expect(result.lovedOnes[0]).toMatchObject({
+      trips: 25,
+      meals: 0,
+      weeks: Math.floor((20 * 365.2425) / (365.2425 / 12)),
+    });
+    expect(
+      calculateProjection(
+        { ...settings, lovedOnes: [{ ...lovedOne, mealsPerYear: undefined }] },
+        '2024-02-28',
+      ).lovedOnes[0].meals,
+    ).toBeNull();
+  });
+
+  it('counts whole work project years through the earlier retirement or life horizon', () => {
+    const fromAge30 = calculateProjection(
+      { ...settings, birthDate: '2000-01-01', workEndAge: 35 },
+      '2030-06-15',
+    );
+    expect(fromAge30.workProjects).toEqual({
+      oneYear: 4,
+      fiveYears: 0,
+      tenYears: 0,
+    });
+    expect(
+      calculateProjection(
+        { ...settings, birthDate: '2000-01-01', workEndAge: 35 },
+        '2035-01-01',
+      ).workProjects,
+    ).toEqual({ oneYear: 0, fiveYears: 0, tenYears: 0 });
+    expect(
+      calculateProjection(
+        { ...settings, birthDate: '2000-01-01', workEndAge: 35 },
+        '2035-01-02',
+      ).workProjects,
+    ).toEqual({ oneYear: 0, fiveYears: 0, tenYears: 0 });
+    expect(
+      calculateProjection(
+        { ...settings, birthDate: '2000-01-01', workEndAge: null },
+        '2030-06-15',
+      ).workProjects,
+    ).toBeNull();
+  });
+
+  it('scales work project counts from whole calendar years to retirement', () => {
+    const settingsAt25 = {
+      ...settings,
+      birthDate: '2000-12-06',
+      workEndAge: 51,
+    };
+    expect(
+      calculateProjection(settingsAt25, '2026-12-06').workProjects,
+    ).toEqual({ oneYear: 25, fiveYears: 5, tenYears: 2 });
+    expect(
+      calculateProjection(settingsAt25, '2026-12-07').workProjects,
+    ).toEqual({ oneYear: 24, fiveYears: 4, tenYears: 2 });
+  });
+
   it('floors interval boundaries and returns zero at the horizon', () => {
     const weekBefore = calculateProjection(
       { ...settings, peopleFrequency: 'weekly' },

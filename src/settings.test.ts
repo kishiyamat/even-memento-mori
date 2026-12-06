@@ -241,6 +241,46 @@ describe('settings persistence', () => {
     ).toBeNull();
   });
 
+  it('validates and persists optional decimal annual event rates', async () => {
+    const lovedOnes = [
+      {
+        initials: 'P',
+        relationship: 'parent' as const,
+        age: 60,
+        ageDate: '2026-12-05',
+        frequency: 'monthly' as const,
+        tripsPerYear: 1.5,
+        mealsPerYear: 365,
+      },
+    ];
+    const value = { ...sample, lovedOnes };
+    expect(validateSettings(value, '2026-12-05')).toEqual(value);
+    for (const rate of [-0.1, 365.1, Number.NaN, Infinity]) {
+      expect(
+        validateSettings(
+          { ...value, lovedOnes: [{ ...lovedOnes[0], tripsPerYear: rate }] },
+          '2026-12-05',
+        ),
+      ).toBeNull();
+    }
+    let stored = '';
+    const storage = {
+      setLocalStorage: vi.fn(async (_key: string, data: string) => {
+        stored = data;
+        return true;
+      }),
+      getLocalStorage: vi.fn(async () => stored),
+    };
+    await saveSettings(storage, value);
+    await expect(loadSettings(storage, '2026-12-05')).resolves.toEqual(value);
+    expect(
+      getLovedOneFrequency(
+        { ...lovedOnes[0], tripsPerYear: undefined, mealsPerYear: undefined },
+        { ...sample, peopleFrequency: 'weekly' },
+      ),
+    ).toBe('monthly');
+  });
+
   it('loads v4 records without the optional loved ones field', async () => {
     const storage = {
       getLocalStorage: vi.fn(async () =>

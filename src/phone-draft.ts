@@ -12,15 +12,11 @@ import {
   type SpendingPurpose,
 } from './finance';
 import {
-  getLovedOneFrequency,
-  type LovedOne,
-  type PeopleFrequency,
-  type Settings,
-} from './settings';
-import {
+  MAX_EVENTS_PER_YEAR,
   getLovedOneAssumptions,
   LOVED_ONE_RELATIONS,
   normalizeInitials,
+  type LovedOne,
 } from './loved-ones';
 import { parseAmountDraft } from './amount';
 
@@ -30,8 +26,6 @@ export type DraftBand = {
   annualOutflow: string;
 };
 export type Draft = {
-  peopleFrequency: string;
-  workHours: string;
   workEndAge: string;
   annualLaborIncome: string;
   assets: string;
@@ -69,7 +63,9 @@ export type Draft = {
   lovedOnes: {
     initials: string;
     relationship: string;
-    frequency: PeopleFrequency | '';
+    frequency?: LovedOne['frequency'];
+    tripsPerYear: string;
+    mealsPerYear: string;
     age: string;
     meanAge: string;
     standardDeviation: string;
@@ -105,15 +101,14 @@ export type ParsedDraft = {
 export function lovedOneDraft(
   person: LovedOne,
   today: string,
-  settings?: Settings,
 ): Draft['lovedOnes'][number] {
   const age = String(getLovedOneAssumptions(person, today).age);
   return {
     initials: person.initials,
     relationship: person.relationship,
-    frequency: settings
-      ? (getLovedOneFrequency(person, settings) ?? '')
-      : (person.frequency ?? ''),
+    ...(person.frequency !== undefined ? { frequency: person.frequency } : {}),
+    tripsPerYear: person.tripsPerYear?.toString() ?? '',
+    mealsPerYear: person.mealsPerYear?.toString() ?? '',
     age,
     displayedAge: age,
     sourceAge: person.age,
@@ -149,6 +144,15 @@ export function lovedOneInvalidField(
     (!Number.isFinite(deviation) || deviation < 0 || deviation > 50)
   )
     return 'personDeviation';
+  for (const [field, value] of [
+    ['personTripsPerYear', person.tripsPerYear],
+    ['personMealsPerYear', person.mealsPerYear],
+  ] as const) {
+    if (!value.trim()) continue;
+    const count = Number(value);
+    if (!Number.isFinite(count) || count < 0 || count > MAX_EVENTS_PER_YEAR)
+      return field;
+  }
   return null;
 }
 export function parseSpending(
@@ -499,7 +503,13 @@ export function parseDraft(
       return {
         initials: normalized,
         relationship: p.relationship as LovedOne['relationship'],
-        frequency: p.frequency || null,
+        ...(p.frequency !== undefined ? { frequency: p.frequency } : {}),
+        ...(p.tripsPerYear.trim()
+          ? { tripsPerYear: Number(p.tripsPerYear) }
+          : {}),
+        ...(p.mealsPerYear.trim()
+          ? { mealsPerYear: Number(p.mealsPerYear) }
+          : {}),
         age,
         ageDate: !editedAge && p.sourceAgeDate ? p.sourceAgeDate : today,
         ...(p.meanAge.trim() ? { meanAge: Number(p.meanAge) } : {}),
@@ -599,22 +609,9 @@ export function parseDraft(
   };
 }
 export function validTimeDraft(draft: Draft): boolean {
-  const work = nullable(draft.workHours);
   const endAge = nullable(draft.workEndAge);
-  const validHours = (value: number | null) =>
-    value === null || (Number.isFinite(value) && value >= 0 && value <= 168);
   return (
-    validHours(work) &&
-    (endAge === null ||
-      (Number.isInteger(endAge) && endAge >= 0 && endAge <= MAX_PROJECTION_AGE))
+    endAge === null ||
+    (Number.isInteger(endAge) && endAge >= 0 && endAge <= MAX_PROJECTION_AGE)
   );
-}
-export function invalidTimeField(draft: Draft): string {
-  const work = nullable(draft.workHours);
-  const endAge = nullable(draft.workEndAge);
-  if (work !== null && (!Number.isFinite(work) || work < 0 || work > 168))
-    return 'workHours';
-  if (endAge !== null && (!Number.isInteger(endAge) || endAge < 0))
-    return 'workEndAge';
-  return 'workHours';
 }

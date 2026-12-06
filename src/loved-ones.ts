@@ -12,6 +12,7 @@ export const LOVED_ONE_RELATIONS = [
   'other',
 ] as const;
 export type LovedOneRelation = (typeof LOVED_ONE_RELATIONS)[number];
+export const MAX_EVENTS_PER_YEAR = 365;
 export type LovedOne = {
   initials: string;
   relationship: LovedOneRelation;
@@ -20,6 +21,8 @@ export type LovedOne = {
   meanAge?: number;
   standardDeviation?: number;
   frequency?: PeopleFrequency | null;
+  tripsPerYear?: number;
+  mealsPerYear?: number;
 };
 
 export function normalizeInitials(value: string): string | null {
@@ -59,7 +62,17 @@ export function isLovedOne(value: unknown, today: string): value is LovedOne {
         person.standardDeviation <= 50)) &&
     (person.frequency === undefined ||
       person.frequency === null ||
-      isPeopleFrequency(person.frequency))
+      isPeopleFrequency(person.frequency)) &&
+    (person.tripsPerYear === undefined ||
+      (typeof person.tripsPerYear === 'number' &&
+        Number.isFinite(person.tripsPerYear) &&
+        person.tripsPerYear >= 0 &&
+        person.tripsPerYear <= MAX_EVENTS_PER_YEAR)) &&
+    (person.mealsPerYear === undefined ||
+      (typeof person.mealsPerYear === 'number' &&
+        Number.isFinite(person.mealsPerYear) &&
+        person.mealsPerYear >= 0 &&
+        person.mealsPerYear <= MAX_EVENTS_PER_YEAR))
   );
 }
 

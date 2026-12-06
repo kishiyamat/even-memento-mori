@@ -8,17 +8,9 @@ import {
   type SpendingPurpose,
   getPlannedSpending,
 } from './finance';
-import {
-  getPeopleFrequency,
-  isPeopleFrequency,
-  PEOPLE_FREQUENCIES,
-  validateSettings,
-  type Language,
-  type PeopleFrequency,
-  type Settings,
-} from './settings';
+import { validateSettings, type Language, type Settings } from './settings';
 import { getLifeTableDefaults } from './life-table';
-import { LOVED_ONE_RELATIONS } from './loved-ones';
+import { LOVED_ONE_RELATIONS, MAX_EVENTS_PER_YEAR } from './loved-ones';
 import {
   ageFromBirthDate,
   birthDateForAge,
@@ -40,7 +32,6 @@ import {
   birthDateFieldName,
   birthDateFieldsMarkup,
   financeFormMarkup,
-  numberField,
   updateReturnPreset,
   type BirthDateFields,
 } from './phone-form';
@@ -57,7 +48,6 @@ import {
   parseDraft,
   nullable,
   validTimeDraft,
-  invalidTimeField,
 } from './phone-draft';
 
 function normalizeBirthDigits(value: string): string {
@@ -145,13 +135,6 @@ export function mountPhone(
   let showBirthDateAssumption = !options.settings;
   const saved = { current: options.settings };
   const draft: Draft = {
-    peopleFrequency: options.settings
-      ? (getPeopleFrequency(options.settings) ?? '')
-      : '',
-    workHours:
-      options.settings?.workHoursPerWeek == null
-        ? ''
-        : String(options.settings.workHoursPerWeek),
     workEndAge:
       options.settings?.workEndAge == null
         ? ''
@@ -244,7 +227,7 @@ export function mountPhone(
       ? String(options.settings.finance.inheritance.amount)
       : '',
     lovedOnes: (options.settings?.lovedOnes ?? []).map((person) =>
-      lovedOneDraft(person, options.today(), options.settings ?? undefined),
+      lovedOneDraft(person, options.today()),
     ),
   };
   let busy = false,
@@ -396,12 +379,12 @@ export function mountPhone(
       draft.lovedOnes.length > 1
         ? `<label>${escape(c.people)}<select data-person-index>${draft.lovedOnes.map((person, index) => `<option value="${index}" ${personIndex === index ? 'selected' : ''}>${escape(person.initials || `${c.people} ${index + 1}`)}</option>`).join('')}</select></label>`
         : '';
-    const profileMarkup = `<section class="mm-profile-fields" aria-labelledby="profile-heading"><h2 id="profile-heading">${escape(c.profile)}</h2>${ageField('profileAge', c.personAge, String(referenceAge), false, language)}<details data-key="birth-precision" ${open.has('birth-precision') ? 'open' : ''}><summary>${escape(c.birthDateDetails)}</summary>${birthDateFieldsMarkup(birthDateFields, c, birthDateInvalidField, birthDateInvalid ? c.invalidBirthDate : '', showBirthDateAssumption ? c.assumedBirthDate : '')}</details></section><details class="mm-method"><summary>${escape(c.details)}</summary><p>${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${language === 'ja' ? '時間は入力値からの概算です。資産は税引後リターンを入力し、現在価値で試算します。' : 'Time values are estimates from your inputs. Asset estimates use your after-tax return and today’s money.'}</p></details>`;
+    const profileMarkup = `<section class="mm-profile-fields" aria-labelledby="profile-heading"><h2 id="profile-heading">${escape(c.profile)}</h2>${ageField('profileAge', c.personAge, String(referenceAge), false, language)}<details data-key="birth-precision" ${open.has('birth-precision') ? 'open' : ''}><summary>${escape(c.birthDateDetails)}</summary>${birthDateFieldsMarkup(birthDateFields, c, birthDateInvalidField, birthDateInvalid ? c.invalidBirthDate : '', showBirthDateAssumption ? c.assumedBirthDate : '')}</details></section><details class="mm-method"><summary>${escape(c.details)}</summary><p>${escape(c.expectancy)} <a href="${LIFE_SOURCE_URL}" target="_blank" rel="noreferrer">${c.source}</a></p><p>${escape(c.projectionMethodHint)}</p></details>`;
     const savedPeople = p?.lovedOnes.length
-      ? `<details data-key="people-estimate" ${open.has('people-estimate') ? 'open' : ''}><summary>${language === 'ja' ? '大切な人との時間の試算' : 'Estimated time together'}</summary>${lovedProjectionMarkup(p, c, language, fmt, peopleCount)}</details>`
+      ? `<details data-key="people-estimate" ${open.has('people-estimate') ? 'open' : ''}><summary>${language === 'ja' ? '大切な人との予定の試算' : 'Projected events together'}</summary>${lovedProjectionMarkup(p, c, language, fmt, peopleCount)}</details>`
       : '';
-    const peopleMarkup = `<fieldset class="mm-people-fieldset"><div class="mm-people-toolbar"><button type="button" class="mm-loved-one-add">＋ ${escape(c.addLovedOne)}</button>${personSelector}</div>${draft.lovedOnes.length === 0 && saved.current && getPeopleFrequency(saved.current) !== null ? `<div class="mm-legacy-frequency">${peopleFrequencyField(draft.peopleFrequency, c)}<p class="mm-note">${escape(c.peopleFrequencyHint)}</p>${!('peopleFrequency' in saved.current) && saved.current.peopleHoursPerWeek != null && saved.current.peopleHoursPerWeek > 0 ? `<p class="mm-note">${escape(c.legacyFrequencyHint)}</p>` : ''}</div>` : ''}<div class="mm-loved-ones">${draft.lovedOnes.map((person, i) => lovedOneFields(person, i, c, language, open)).join('')}</div>${savedPeople}</fieldset>`;
-    const workMarkup = `<fieldset><legend>${c.work}</legend>${numberField('workHours', c.hoursWeek, draft.workHours, '0', '168')}${ageField('workEndAge', c.endAge, draft.workEndAge, true, language)}</fieldset>`;
+    const peopleMarkup = `<fieldset class="mm-people-fieldset"><div class="mm-people-toolbar"><button type="button" class="mm-loved-one-add">＋ ${escape(c.addLovedOne)}</button>${personSelector}</div><div class="mm-loved-ones">${draft.lovedOnes.map((person, i) => lovedOneFields(person, i, c, language, open)).join('')}</div>${savedPeople}</fieldset>`;
+    const workMarkup = `<fieldset><legend>${escape(c.work)}</legend>${ageField('workEndAge', c.endAge, draft.workEndAge, true, language)}<p class="mm-note">${escape(c.workScenarioHint)}</p></fieldset>`;
     const savedFinanceDetail = p?.finance
       ? financeResult(
           p.finance,
@@ -695,7 +678,8 @@ export function mountPhone(
         sourceAge: null,
         sourceAgeDate: null,
         displayedAge: '',
-        frequency: '',
+        tripsPerYear: '',
+        mealsPerYear: '',
       });
       personIndex = draft.lovedOnes.length - 1;
       render();
@@ -807,10 +791,6 @@ export function mountPhone(
     }
     birthDateDraft =
       parseBirthDateFields(birthDateFields, options.today()).date ?? '';
-    const sharedFrequency = d.get('peopleFrequency');
-    if (sharedFrequency !== null)
-      draft.peopleFrequency = String(sharedFrequency);
-    draft.workHours = String(d.get('workHours') ?? '');
     draft.workEndAge = String(d.get('workEndAge') ?? '');
     draft.annualLaborIncome = String(d.get('annualLaborIncome') ?? '');
     draft.assets = String(d.get('assets') ?? '');
@@ -849,9 +829,8 @@ export function mountPhone(
     draft.lovedOnes = draft.lovedOnes.map((person, i) => ({
       ...person,
       initials: String(d.get(`personInitials-${i}`) ?? ''),
-      frequency: isPeopleFrequency(d.get(`personFrequency-${i}`))
-        ? (d.get(`personFrequency-${i}`) as PeopleFrequency)
-        : '',
+      tripsPerYear: String(d.get(`personTripsPerYear-${i}`) ?? ''),
+      mealsPerYear: String(d.get(`personMealsPerYear-${i}`) ?? ''),
       relationship: String(d.get(`personRelation-${i}`) ?? ''),
       age: String(d.get(`personAge-${i}`) ?? ''),
       meanAge: String(d.get(`personMean-${i}`) ?? ''),
@@ -899,18 +878,17 @@ export function mountPhone(
       if (field === 'personMean' || field === 'personDeviation')
         open.add(`person-advanced-${personIndex}`);
       const attr = field === 'personAge' ? 'data-age-field' : 'name';
-      showError(t().personValidation, `[${attr}="${field}-${personIndex}"]`);
+      showError(
+        field === 'personTripsPerYear' || field === 'personMealsPerYear'
+          ? t().invalidEventRate
+          : t().personValidation,
+        `[${attr}="${field}-${personIndex}"]`,
+      );
       return;
     }
     if (!money && !validTimeDraft(draft)) {
       settingsTab = 'time';
-      const field = invalidTimeField(draft);
-      showError(
-        t().invalid,
-        field === 'workEndAge'
-          ? '[data-age-field="workEndAge"]'
-          : `[name="${field}"]`,
-      );
+      showError(t().invalid, '[data-age-field="workEndAge"]');
       return;
     }
 
@@ -980,10 +958,6 @@ export function mountPhone(
             ...base,
             birthDate: dob.date,
             language,
-            peopleFrequency: isPeopleFrequency(draft.peopleFrequency)
-              ? draft.peopleFrequency
-              : null,
-            workHoursPerWeek: nullable(draft.workHours),
             workEndAge,
             lovedOnes: parsed.lovedOnes,
           },
@@ -1001,7 +975,7 @@ export function mountPhone(
       saved.current = next;
       if (!money) {
         draft.lovedOnes = (next.lovedOnes ?? []).map((person) =>
-          lovedOneDraft(person, today, next),
+          lovedOneDraft(person, today),
         );
         personIndex = Math.max(
           0,
@@ -1283,22 +1257,11 @@ function lovedOneFields(
     <div class="mm-loved-row__inputs">
       <label>${escape(c.initials)}<input name="personInitials-${i}" type="text" maxlength="12" autocomplete="off" value="${escape(person.initials)}" placeholder="K.T."></label>
       <label>${escape(c.relationship)}<select name="personRelation-${i}"><option value="">${escape(c.peopleUnset)}</option>${relation}</select></label>
-      <label class="mm-loved-frequency">${escape(c.peopleFrequencyLabel)}<select name="personFrequency-${i}">${peopleFrequencyOptions(person.frequency, c)}</select></label>
+      <div class="mm-loved-events"><label>${escape(c.tripsPerYear)}<span class="mm-loved-events__field"><input name="personTripsPerYear-${i}" type="number" inputmode="decimal" min="0" max="${MAX_EVENTS_PER_YEAR}" step="any" value="${escape(person.tripsPerYear)}"><span>${escape(c.annualUnit)}</span></span></label><label>${escape(c.mealsPerYear)}<span class="mm-loved-events__field"><input name="personMealsPerYear-${i}" type="number" inputmode="decimal" min="0" max="${MAX_EVENTS_PER_YEAR}" step="any" value="${escape(person.mealsPerYear)}"><span>${escape(c.annualUnit)}</span></span></label><p>${escape(c.eventRateExample)}</p></div>
     </div>
     ${ageField(`personAge-${i}`, c.personAge, person.age, false, language)}
     <div class="mm-loved-row__actions"><details class="mm-person-advanced" data-key="person-advanced-${i}" ${open.has(`person-advanced-${i}`) ? 'open' : ''}><summary>${escape(c.personAdvanced)}</summary><label>${escape(c.lifespanMean)}<input name="personMean-${i}" type="number" inputmode="decimal" min="${person.age || 0}" max="150" step="any" value="${escape(person.meanAge)}" placeholder="${defaultMean}"></label><label>${escape(c.deviation)}<input name="personDeviation-${i}" type="number" inputmode="decimal" min="0" max="50" step="any" value="${escape(person.standardDeviation)}" placeholder="${defaults?.standardDeviation ?? ''}"></label><p class="mm-note">${language === 'ja' ? '空欄には年齢別の初期値が適用されます。' : 'Blank fields use defaults for the current age.'}</p></details><button type="button" class="mm-remove-loved" data-remove-loved="${i}">${escape(c.remove)}</button></div>
   </article>`;
-}
-function peopleFrequencyField(value: string, c: Copy) {
-  return `<label>${escape(c.peopleFrequencyLabel)}<select name="peopleFrequency">${peopleFrequencyOptions(value, c)}</select></label>`;
-}
-function peopleFrequencyOptions(value: string, c: Copy) {
-  return ['', ...PEOPLE_FREQUENCIES]
-    .map(
-      (frequency) =>
-        `<option value="${frequency}" ${frequency === value ? 'selected' : ''}>${escape(c.frequencyNames[frequency as PeopleFrequency | ''])}</option>`,
-    )
-    .join('');
 }
 function spendingInvalidField(row: Draft['spending'][number], index: number) {
   if (
